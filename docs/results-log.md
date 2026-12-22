@@ -925,8 +925,8 @@ What it does and does not show:
 Per-seed rows: `results/recorded/cost-aware.csv`. Policies: `aware0.25`,
 `aware1`, `priced1` in `scripts/run_experiment.py`.
 
-`--mask-splits` was added to `scripts/train.py` for the splitting ablation. No
-agent has been trained with it yet.
+`--mask-splits` was added to `scripts/train.py` for the splitting ablation,
+reported in the last entry below.
 
 ## An agent that learns from look-ahead beats the rule (22 December 2026)
 
@@ -987,3 +987,39 @@ What it does and does not show:
 
 Per-seed rows: `results/recorded/lookahead-test.csv`. Weights:
 `results/recorded/lookahead-v4.npz`.
+
+## Taking splits away makes the DQN agent better (22 December 2026)
+
+Four DQN agents were trained with `--mask-splits`, training seeds 0 to 3, one
+million steps each. The recorded configurations show no other difference in
+settings from the four published agents. Both sets were then run on seeds 4000
+to 4031, volatility 4, w = 0.30. A third arm runs the published agents with
+splits blocked at test time only.
+
+| Agents, mean of four | Latency | Data moved | Cost | Shards at the end |
+|---|---|---|---|---|
+| Published, splits allowed | 169.4 ms | 190 GB | 1.811 | 17.1 |
+| Published, splits blocked at test time | 164.9 ms | 652 GB | 1.834 | 6 |
+| Trained without splits | 150.3 ms | 287 GB | 1.633 | 6 |
+
+Trained without splits, the agents cost 0.179 less (95% bootstrap over workload
+seeds [0.157, 0.199]) and are 19.2 ms faster ([17.0, 21.2]), faster on 32 of 32
+seeds. The worst no-split agent (1.664) beats the best published one (1.791).
+They still lose to the cost-aware rule (1.447, 138.3 ms) on every seed.
+
+What it does and does not show:
+
+- In this setup the option to split hurts the DQN agent. Blocking splits only
+  at test time does not recover the gain, so most of it comes from training.
+- It does not show that splitting is useless. The simulator allows one action
+  per window, so more shards take longer to place, and hindsight labels still
+  found a split best in 8% to 10% of states.
+- Why training suffers was not tested. More shards to place and a larger set
+  of actions are both plausible.
+- Splitting does save data movement (190 GB against 287 GB), at a cost in
+  latency that outweighs it under this objective.
+- Four training seeds per arm, one volatility, simulator only. The interval
+  covers workload seeds, not training seeds.
+
+Per-seed rows: `results/recorded/no-split-test.csv`. The models (20 MB) are
+kept outside the repository.
