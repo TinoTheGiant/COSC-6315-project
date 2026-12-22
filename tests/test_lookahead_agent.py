@@ -124,3 +124,15 @@ def test_the_cluster_adapter_gives_the_simulators_choice(name):
     for _ in range(3):
         _, _, _, _, info = env.step(choose(None))
         assert info["outcome"] in ("applied", "no_op")
+
+
+def test_the_published_agents_load_by_name_on_the_cluster():
+    pytest.importorskip("stable_baselines3")
+    import cluster_episode
+    from test_harness_env import make_env
+
+    env, _ = make_env()
+    obs, _ = env.reset(seed=2000)
+    for name in cluster_episode.PUBLISHED_AGENTS:
+        action = cluster_episode.chooser(name, env, None, 2000)(obs)
+        assert env.action_masks()[action]

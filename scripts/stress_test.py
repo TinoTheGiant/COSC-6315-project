@@ -3,6 +3,8 @@
     python scripts/stress_test.py --seeds 32 --seed-start 5000 --out stress.csv \
         --policies static follow aware0.25 lookahead agent:PATH.zip:dqn1 ahead:PATH.npz:adaptive
 
+(``ahead-nosplit:PATH.npz:NAME`` is the same agent with splits blocked.)
+
 One row per scenario, policy and seed. Each scenario changes one thing and no
 policy is retrained:
 
@@ -65,7 +67,8 @@ def register(policy: str, cfg) -> str:
         R.POLICY_FACTORIES[name] = lambda space, seed: LearnedPolicy(path, cfg)
     else:
         from fragalloc.agent.lookahead import LookaheadPolicy
-        R.POLICY_FACTORIES[name] = lambda space, seed: LookaheadPolicy.load(path)
+        R.POLICY_FACTORIES[name] = lambda space, seed: LookaheadPolicy.load(
+            path, allow_split=kind != "ahead-nosplit")
     return name
 
 

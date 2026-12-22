@@ -5,7 +5,8 @@ The same policies as the simulator's evaluation, on CockroachDB: static
 traffic-following heuristic, unchanged), lion (the Lion-style co-location
 rebalancer, unchanged), crdb (never acts, with CockroachDB's own lease and
 replica rebalancing switched back on: what the database does by itself,
-ADR-0021), or agent (a saved model, loaded with
+ADR-0021), aware (the cost-aware lease rule), lookahead or adaptive (look-ahead
+agents), dqn1 to dqn4 (the published learner seeds), or agent (a saved model, loaded with
 the simulator's own spaces and selection rule). One row per step: the action,
 the executor's outcome, measured latency, data moved, imbalance, reward, and
 how long the step took, which is what decides whether 200-window episodes fit
@@ -37,8 +38,13 @@ from fragalloc.harness.env import ClusterFragAllocEnv, bytes_added  # noqa: E402
 from fragalloc.harness.placement import PsycopgSql, resolve_stores  # noqa: E402
 from fragalloc.policies import CostAwarePolicy, FollowTrafficPolicy, LionStylePolicy  # noqa: E402
 
-LOOKAHEAD_WEIGHTS = (Path(__file__).resolve().parent.parent
-                     / "results" / "recorded" / "lookahead-v4.npz")
+RESULTS = Path(__file__).resolve().parent.parent / "results"
+#: Look-ahead agents stored in the repository.
+LOOKAHEAD_WEIGHTS = {"lookahead": RESULTS / "recorded" / "lookahead-v4.npz",
+                     "adaptive": RESULTS / "recorded" / "lookahead-adaptive.npz"}
+#: The four published DQN learner seeds, so one job can run them all.
+PUBLISHED_AGENTS = {f"dqn{i}": f"archive/{run}/*/best_model.zip" for i, run in
+                    enumerate((43674067630, 44223156822, 44223258603, 44223466130), 1)}
 
 
 def simulator_view(env: ClusterFragAllocEnv) -> SimpleNamespace:
@@ -77,10 +83,12 @@ def chooser(name: str, env: ClusterFragAllocEnv, model_path: str | None, seed: i
         # The rule at the horizon chosen on validation seeds (docs/results-log.md).
         aware = CostAwarePolicy(space, horizon=0.25)
         return lambda obs: aware.act(simulator_view(env))
-    if name == "lookahead":
+    if name in LOOKAHEAD_WEIGHTS:
         from fragalloc.agent.lookahead import LookaheadPolicy
-        ahead = LookaheadPolicy.load(LOOKAHEAD_WEIGHTS)
+        ahead = LookaheadPolicy.load(LOOKAHEAD_WEIGHTS[name])
         return lambda obs: ahead.act(simulator_view(env))
+    if name in PUBLISHED_AGENTS:
+        name, model_path = "agent", str(next(RESULTS.glob(PUBLISHED_AGENTS[name])))
     if name == "agent":
         from fragalloc.agent.masked_dqn import MaskedDQN, resolve_eval_mode, select_action
         if not model_path:
@@ -96,8 +104,9 @@ def chooser(name: str, env: ClusterFragAllocEnv, model_path: str | None, seed: i
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--policy", choices=("static", "random", "follow", "lion", "crdb", "aware", "lookahead",
-                                         "agent"), default="static")
+    ap.add_argument("--policy", choices=("static", "random", "follow", "lion", "crdb", "aware",
+                                         *LOOKAHEAD_WEIGHTS, *PUBLISHED_AGENTS, "agent"),
+                    default="static")
     ap.add_argument("--model", default=None)
     ap.add_argument("--seed", type=int, default=2000, help="workload seed (held-out range)")
     ap.add_argument("--windows", type=int, default=5)
@@ -185,7 +194,8 @@ def main() -> int:
         w.writeheader()
         w.writerows(rows)
     summary = {
-        "policy": args.policy, "seed": args.seed, "steps": len(rows),
+        "policy": args.policy, "refusal_wait": args.refusal_wait,
+        "volatility": cfg.workload.volatility, "seed": args.seed, "steps": len(rows),
         "mean_latency_ms": statistics.fmean(r["mean_ms"] for r in rows),
         "gb_moved_total": sum(r["gb_moved"] for r in rows),
         "gb_observed_total": sum(r["gb_observed"] for r in rows),
@@ -194,6 +204,7 @@ def main() -> int:
         "mean_step_s": statistics.fmean(r["step_s"] for r in rows),
         "mean_imbalance": statistics.fmean(r["imbalance"] for r in rows),
         "suspect_steps": sum(r["suspect"] for r in rows),
+        "refused_steps": sum(r["outcome"] == "rejected" for r in rows),
         "divergent_steps": sum(r["divergences"] > 0 for r in rows),
     }
     # The project's objective at w = 0.30 (scripts/score_objective.cost), on
