@@ -19,11 +19,11 @@ during the copy, and ADR-0006 records that omission.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
-from fragalloc.actions import ActionSpace
+from fragalloc.actions import ActionKind, ActionSpace, GuardedActionSpace
 from fragalloc.catalog import FragmentCatalog, MutationResult
 from fragalloc.config import FragAllocConfig
 from fragalloc.cost import CostBreakdown, evaluate
@@ -148,3 +148,55 @@ class ClusterSimulator:
             "storage_imbalance": c.storage_imbalance,
             "bytes_moved": self.last.bytes_moved,
         }
+
+
+class SlowCopySimulator(ClusterSimulator):
+    """A replica move serves its first window ``copy_windows`` windows late.
+
+    The base simulator completes a move in the window it is issued. Here the
+    movement is charged when the copy starts, the shard keeps serving from its
+    old replicas until the copy lands, and until then the shard can be neither
+    copied again nor split. Lease moves stay immediate, as on the cluster.
+    """
+
+    def __init__(self, config: FragAllocConfig | None = None, copy_windows: int = 1) -> None:
+        self.copy_windows = int(copy_windows)
+        self._pending: list[tuple[int, int, int]] = []          # (due step, region, first cell)
+        super().__init__(config)
+        self.action_space = GuardedActionSpace(self.cfg.catalog.max_fragments, self.cfg.n_regions)
+
+    def reset(self, seed: int | None = None) -> StepResult:
+        self._pending = []
+        if isinstance(getattr(self, "action_space", None), GuardedActionSpace):
+            self.action_space.reset()
+        return super().reset(seed)
+
+    def _land(self) -> None:
+        for due, region, cell in [p for p in self._pending if p[0] <= self._steps_taken]:
+            f = int(np.searchsorted(self.catalog.boundaries, cell, side="right") - 1)
+            self.catalog.move_replica_to(f, region, self.topology.rtt)
+            self._pending.remove((due, region, cell))
+
+    def step(self, action_index: int) -> StepResult:
+        space = self.action_space
+        action = space.decode(action_index)
+        copying = action.kind is ActionKind.MOVE_REPLICA_TO and self.copy_windows > 0
+        if not space.applicable_mask(self.catalog)[action_index]:
+            action_index, copying = space.noop_index, False
+        if copying:
+            moved = self.catalog.copy().move_replica_to(action.fragment, action.region,
+                                                        self.topology.rtt)
+        result = super().step(space.noop_index if copying else action_index)
+        space.tick()
+        if copying:
+            self.churn_history[0] = moved.bytes_moved
+            self._last = result = replace(result, mutation=moved, bytes_moved=moved.bytes_moved)
+            wait = self.copy_windows - 1
+            self._pending.append((self._steps_taken + wait, action.region,
+                                  int(self.catalog.boundaries[action.fragment])))
+            for region in range(self.cfg.n_regions):
+                space.close(self.catalog, space.encode(
+                    ActionKind.MOVE_REPLICA_TO, action.fragment, region), wait)
+            space.close(self.catalog, space.encode(ActionKind.SPLIT, action.fragment), wait)
+        self._land()
+        return result

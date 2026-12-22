@@ -234,3 +234,44 @@ class ActionSpace:
         mask = mask.copy()
         mask[self._split_base:self._noop] = False
         return mask
+
+
+class GuardedActionSpace(ActionSpace):
+    """An action space in which some actions are closed for a few windows.
+
+    Used where the system under control has just said no: CockroachDB refusing a
+    lease transfer, or a shard whose data is still being copied. The simulator's
+    legality rules know neither, so without this a greedy policy repeats the
+    same refused action until the workload changes its mind.
+
+    Blocks are kept by the shard's first cell, not its index, because a split
+    renumbers the shards after it.
+    """
+
+    def __init__(self, max_fragments: int, n_regions: int) -> None:
+        super().__init__(max_fragments, n_regions)
+        self._closed: dict[tuple[ActionKind, int, int | None], int] = {}
+
+    def reset(self) -> None:
+        self._closed.clear()
+
+    def tick(self) -> None:
+        """One window has passed."""
+        self._closed = {k: n - 1 for k, n in self._closed.items() if n > 1}
+
+    def close(self, catalog: FragmentCatalog, index: int, windows: int) -> None:
+        a = self.decode(index)
+        if a.kind is not ActionKind.NOOP and windows > 0:
+            self._closed[a.kind, int(catalog.boundaries[a.fragment]), a.region] = int(windows)
+
+    def closed(self, catalog: FragmentCatalog) -> np.ndarray:
+        out = np.zeros(self.n, dtype=bool)
+        if self._closed:
+            at = {int(b): f for f, b in enumerate(catalog.boundaries[:-1])}
+            for kind, cell, region in self._closed:
+                if cell in at:
+                    out[self.encode(kind, at[cell], region)] = True
+        return out
+
+    def applicable_mask(self, catalog: FragmentCatalog) -> np.ndarray:
+        return super().applicable_mask(catalog) & ~self.closed(catalog)

@@ -37,13 +37,13 @@ import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
-from fragalloc.actions import ActionSpace
+from fragalloc.actions import GuardedActionSpace
 from fragalloc.catalog import FragmentCatalog
 from fragalloc.config import FragAllocConfig
 from fragalloc.harness.cluster import converge_replication
 from fragalloc.harness.driver import READ, READ_MODES, TXN, Driver, Request, percentile, \
     sample_requests
-from fragalloc.harness.executor import APPLIED, Executor
+from fragalloc.harness.executor import APPLIED, REJECTED, Executor
 from fragalloc.harness.placement import Sql, StoreMap, TableLayout, create_table
 from fragalloc.observation import ObservationEncoder
 from fragalloc.reward import reward
@@ -130,6 +130,7 @@ class ClusterFragAllocEnv(gym.Env):
                  connect: Callable[[int], Sql], *, n_transactions: int,
                  concurrency: int = 2, lease_source: str = "builtin",
                  layout: TableLayout | None = None, rebuild_table: bool = True,
+                 refusal_wait: int = 0,
                  executor_kwargs: dict | None = None) -> None:
         super().__init__()
         self.cfg = config
@@ -137,7 +138,9 @@ class ClusterFragAllocEnv(gym.Env):
         self.layout = layout or TableLayout.from_config(config)
         self.topology: Topology = build_topology(config.topology, config.catalog.dataset_bytes)
         self.encoder = ObservationEncoder(config, self.topology)
-        self.space = ActionSpace(config.catalog.max_fragments, config.n_regions)
+        #: Windows for which an action the database refused stays closed.
+        self.refusal_wait = int(refusal_wait)
+        self.space = GuardedActionSpace(config.catalog.max_fragments, config.n_regions)
         self.observation_space = spaces.Box(0.0, 1.0, shape=(self.encoder.dim,),
                                             dtype=np.float32)
         self.action_space = spaces.Discrete(self.space.n)
@@ -163,6 +166,7 @@ class ClusterFragAllocEnv(gym.Env):
         s = cfg.seed if seed is None else seed
         horizon = cfg.episode.warmup_windows + cfg.episode.windows_per_episode + 1
         # The simulator's construction exactly: same seed, same generator draws.
+        self.space.reset()
         self.generator = WorkloadGenerator(cfg.workload, self.topology,
                                            np.random.default_rng(s), horizon)
         self._rng = np.random.default_rng((s, 7919))
@@ -179,7 +183,13 @@ class ClusterFragAllocEnv(gym.Env):
 
     def step(self, action: int):
         action = int(action)
+        if self.space.closed(self.catalog)[action]:
+            action = self.space.noop_index       # a policy that reads no mask
+        before = self.catalog
         out = self.executor.step(self.catalog, action)
+        self.space.tick()
+        if out.outcome == REJECTED:
+            self.space.close(before, action, self.refusal_wait)
         self.catalog = out.catalog
         self.churn = np.roll(self.churn, 1)
         self.churn[0] = out.bytes_moved

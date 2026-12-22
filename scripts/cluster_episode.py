@@ -107,6 +107,8 @@ def main() -> int:
     ap.add_argument("--read-consistency", choices=("primary_only", "nearest_replica"),
                     default=None)
     ap.add_argument("--volatility", type=float, default=None)
+    ap.add_argument("--refusal-wait", type=int, default=0,
+                    help="windows for which a refused action is not tried again (0: no memory)")
     ap.add_argument("--port", type=int, default=26257)
     ap.add_argument("--out", default="results/cluster_episode.csv")
     args = ap.parse_args()
@@ -124,7 +126,8 @@ def main() -> int:
     sql = PsycopgSql.connect(port=args.port)
     stores = resolve_stores(sql, cfg.topology.region_names)
     env = ClusterFragAllocEnv(cfg, sql, stores, port_connector(args.port),
-                              n_transactions=args.transactions, concurrency=args.concurrency)
+                              n_transactions=args.transactions, concurrency=args.concurrency,
+                              refusal_wait=args.refusal_wait)
     choose = chooser(args.policy, env, args.model, args.seed)
 
     t0 = time.monotonic()

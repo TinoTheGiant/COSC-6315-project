@@ -133,7 +133,11 @@ def transaction_latency(
     participants[np.arange(n_templates)[:, None], catalog.primary[member_frag]] = True
     multi_region = participants.sum(axis=1) > 1
 
-    if cfg.two_phase_commit and np.any(multi_region):
+    if cfg.two_phase_commit and cfg.commit == "gateway" and np.any(multi_region):
+        # (T, R): one round from the origin to the farthest participant
+        rounds = np.where(participants[:, None, :], topology.rtt[None, :, :], -np.inf).max(axis=2)
+        total = total + np.where(multi_region[:, None], rounds, 0.0)
+    elif cfg.two_phase_commit and np.any(multi_region):
         # farthest[t, c]: slowest participant as seen from candidate coordinator c
         farthest = np.max(
             np.where(participants[:, None, :], topology.rtt[None, :, :], -np.inf), axis=2

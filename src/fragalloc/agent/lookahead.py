@@ -41,6 +41,9 @@ from fragalloc.simulator import ClusterSimulator
 PRIOR_SCALE = 3.0
 #: Added to a tie so that doing nothing wins it.
 TIE = 1e-6
+#: Windows back at which the adaptive agent also prices each move. How the
+#: price of a move changed over these is how it can tell slow drift from fast.
+LAGS = (0, 2, 4, 8, 16)
 
 
 def _cost(cfg: FragAllocConfig, latency_ms: float, bytes_moved: float, imbalance: float) -> float:
@@ -54,10 +57,33 @@ def _placement_cost(sim, catalog, window, bytes_moved: float) -> float:
     return _cost(sim.cfg, c.mean_latency_ms, bytes_moved, c.load_imbalance)
 
 
-class ActionFeatures:
-    """One row of features per applicable action, no-op last."""
+def demand_gain(sim, catalog, window) -> np.ndarray:
+    """``(F, R)`` latency cost one window would save with each shard's primary in
+    each region, before any movement charge."""
+    demand = catalog.aggregate_cells(window.reads + window.writes)
+    ms = demand @ sim.topology.rtt / window.total_requests
+    here = ms[np.arange(catalog.n_fragments), catalog.primary][:, None]
+    w = sim.cfg.reward
+    return w.w_latency * (here - ms) / w.latency_scale_ms
 
-    def __init__(self, cfg: FragAllocConfig, topology) -> None:
+
+def _shift(a, b) -> float:
+    """Share of demand that changed cell or region between two windows (0 to 1)."""
+    x, y = a.reads + a.writes, b.reads + b.writes
+    return float(np.abs(x / x.sum() - y / y.sum()).sum() / 2)
+
+
+class ActionFeatures:
+    """One row of features per applicable action, no-op last.
+
+    With ``lags`` the row also holds what the move would have saved per window
+    at each lag, its movement charge, the migration weight, and how far demand
+    has shifted. Volatility itself is never given: a deployed policy cannot
+    read it.
+    """
+
+    def __init__(self, cfg: FragAllocConfig, topology, lags: tuple[int, ...] = ()) -> None:
+        self.lags = tuple(int(k) for k in lags)
         self.encoder = ObservationEncoder(cfg, topology)
         self.shape = (cfg.catalog.max_fragments, cfg.n_regions)
 
@@ -86,6 +112,10 @@ class ActionFeatures:
 
         net = priced_net(sim, 1.0)
         base = [_placement_cost(sim, catalog, w, 0.0) for w in (window, previous)]
+        past = [sim.generator.window(max(0, sim.window_index - k)) for k in self.lags]
+        gains = [demand_gain(sim, catalog, w) for w in past]
+        weights = sim.cfg.reward
+        shift = [_shift(window, w) for w in past[1:]]
         rtt = sim.topology.rtt / sim.topology.rtt.max()
         actions = np.flatnonzero(space.applicable_mask(catalog))
         savings, rows = [], []
@@ -95,6 +125,7 @@ class ActionFeatures:
             kind[action.kind] = 1
             to, distance = np.zeros(n_reg), np.zeros(n_reg)
             saving, priced, context = [0.0, 0.0], 0.0, np.zeros(n_context)
+            lagged, moved = [0.0] * len(past), 0.0
             if action.kind is not ActionKind.NOOP:
                 trial = copy.deepcopy(catalog)
                 moved = space.apply(trial, int(index), sim.topology.rtt).bytes_moved
@@ -106,15 +137,23 @@ class ActionFeatures:
                     after.catalog = trial
                     f = action.fragment
                     priced = (priced_net(after, 1.0)[f:f + 2].max(axis=1).sum() - net[f].max())
+                    lagged = [demand_gain(sim, trial, w)[f:f + 2].max(axis=1).sum() - g[f].max()
+                              for w, g in zip(past, gains)]
                 else:
                     saving = [b - _placement_cost(sim, trial, w, moved)
                               for b, w in zip(base, (window, previous))]
                     to[action.region] = 1
                     distance = rtt[action.region]
                     priced = net[action.fragment, action.region]
+                    lagged = [g[action.fragment, action.region] for g in gains]
             savings.append(saving[0])
-            rows.append(np.concatenate([[20 * saving[0], 20 * saving[1], 20 * priced],
-                                        kind, to, distance, context, cluster]))
+            row = [[20 * saving[0], 20 * saving[1], 20 * priced],
+                   kind, to, distance, context, cluster]
+            if self.lags:
+                charge = moved / (sim.cfg.catalog.dataset_bytes * weights.migration_scale_fraction)
+                row.append([*(20 * g for g in lagged), weights.w_migration * charge,
+                            weights.w_migration, *shift])
+            rows.append(np.concatenate(row))
         return actions, np.array(savings, np.float32), np.array(rows, np.float32)
 
 
@@ -125,13 +164,14 @@ def fork(sim: ClusterSimulator) -> ClusterSimulator:
     return out
 
 
-def lookahead_savings(sim: ClusterSimulator, actions: np.ndarray, windows: int) -> np.ndarray:
+def lookahead_savings(sim: ClusterSimulator, actions: np.ndarray, windows: int,
+                      horizon: float = 1.0) -> np.ndarray:
     """Cost each action saves against doing nothing, over ``windows`` windows.
 
-    After the action, the priced-follow rule plays the rest. Reads the true
+    After the action, the priced-follow rule plays the rest at ``horizon``. Reads the true
     future demand: for training labels only, never for acting.
     """
-    rule = PricedFollowPolicy(sim.action_space, horizon=1.0)
+    rule = PricedFollowPolicy(sim.action_space, horizon=horizon)
 
     def window_cost(s: ClusterSimulator) -> float:
         r = s.last
@@ -163,8 +203,9 @@ class LookaheadPolicy:
     """
 
     def __init__(self, networks: list[dict[str, np.ndarray]], margin: float,
-                 allow_split: bool = True) -> None:
+                 allow_split: bool = True, lags: tuple[int, ...] = ()) -> None:
         self.networks, self.margin, self.allow_split = networks, float(margin), allow_split
+        self.lags = tuple(int(k) for k in lags)
         self._features: ActionFeatures | None = None
         self._for = None
 
@@ -175,10 +216,12 @@ class LookaheadPolicy:
             n = int(z["n_networks"])
             nets = [{k: z[f"{i}.{k}"] for k in ("mean", "std", "w0", "b0", "w1", "b1", "w2", "b2")}
                     for i in range(n)]
-            return cls(nets, float(z["margin"]) if margin is None else margin, allow_split)
+            return cls(nets, float(z["margin"]) if margin is None else margin, allow_split,
+                       lags=tuple(z["lags"]) if "lags" in z else ())
 
     def save(self, path: str | Path) -> None:
         np.savez_compressed(path, n_networks=len(self.networks), margin=self.margin,
+                            lags=np.array(self.lags, int),
                             **{f"{i}.{k}": v for i, net in enumerate(self.networks)
                                for k, v in net.items()})
 
@@ -205,5 +248,5 @@ class LookaheadPolicy:
 
     def act(self, sim) -> int:
         if self._for is not sim.topology:
-            self._features, self._for = ActionFeatures(sim.cfg, sim.topology), sim.topology
+            self._features, self._for = ActionFeatures(sim.cfg, sim.topology, self.lags), sim.topology
         return self.choose(sim.action_space, *self._features(sim))

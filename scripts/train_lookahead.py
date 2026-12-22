@@ -25,8 +25,9 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from fragalloc.agent.lookahead import (  # noqa: E402
-    PRIOR_SCALE, ActionFeatures, LookaheadPolicy, lookahead_savings)
+    LAGS, PRIOR_SCALE, ActionFeatures, LookaheadPolicy, lookahead_savings)
 from fragalloc.config import FragAllocConfig  # noqa: E402
+from fragalloc.policies import PricedFollowPolicy  # noqa: E402
 from fragalloc.simulator import ClusterSimulator  # noqa: E402
 
 TRAIN_SEEDS = (10_000, 20_000)
@@ -34,17 +35,31 @@ TRAIN_SEEDS = (10_000, 20_000)
 HOLDOUT = 50
 
 
+def rollout_horizon(volatility: float) -> float:
+    """Horizon of the rule that plays out a rollout: slow drift makes a saving
+    last longer. Near the best fixed horizons on validation seeds."""
+    return 16.0 if volatility <= 1.2 else 4.0 if volatility <= 2.0 else 1.0
+
+
 def collect_worker(job) -> list[tuple]:
     worker, n_states, windows, volatility, policy_path, seed = job
     rng = np.random.default_rng((seed, worker))
-    cfg = FragAllocConfig()
-    cfg = cfg.evolve(workload=replace(cfg.workload, volatility=volatility),
-                     cost=replace(cfg.cost, read_consistency="primary_only"))
-    sim = ClusterSimulator(cfg)
-    features = ActionFeatures(cfg, sim.topology)
+    adaptive = volatility is None
     policy = LookaheadPolicy.load(policy_path) if policy_path else LookaheadPolicy([], 0.0)
     out = []
     while len(out) < n_states:
+        cfg = FragAllocConfig()
+        v = float(np.exp(rng.uniform(np.log(0.4), np.log(5.0)))) if adaptive else volatility
+        w = (float(np.exp(rng.uniform(np.log(0.1), np.log(1.5))))
+             if adaptive and rng.random() < 0.5 else cfg.reward.w_migration)
+        cfg = cfg.evolve(workload=replace(cfg.workload, volatility=v),
+                         cost=replace(cfg.cost, read_consistency="primary_only"),
+                         reward=replace(cfg.reward, w_migration=w))
+        sim = ClusterSimulator(cfg)
+        features = ActionFeatures(cfg, sim.topology, LAGS if adaptive else ())
+        horizon = rollout_horizon(v) if adaptive else 1.0
+        rule = PricedFollowPolicy(sim.action_space, horizon=horizon) if (
+            adaptive and rng.random() < (0.3 if policy.networks else 0.7)) else None
         workload = int(rng.integers(*TRAIN_SEEDS))
         sim.reset(seed=workload)
         explore, greedy = rng.choice([0, .05, .2]), rng.choice([0, .3, .8])
@@ -52,12 +67,14 @@ def collect_worker(job) -> list[tuple]:
             actions, savings, rows = features(sim)
             labels = None
             if rng.random() < 0.2:                    # neighbouring windows are near copies
-                labels = lookahead_savings(sim, actions, windows)
+                labels = lookahead_savings(sim, actions, windows, horizon)
                 out.append((workload, savings, rows, labels))
             if rng.random() < explore:
                 a = int(rng.choice(actions))
             elif labels is not None and rng.random() < greedy:
                 a = int(actions[labels.argmax()])
+            elif rule is not None:
+                a = rule.act(sim)
             elif policy.networks:
                 a = policy.choose(sim.action_space, actions, savings, rows)
             else:
@@ -68,7 +85,7 @@ def collect_worker(job) -> list[tuple]:
 
 def collect(args) -> None:
     n = args.workers
-    jobs = [(k, -(-args.states // n), args.windows, args.volatility, args.policy, args.seed)
+    jobs = [(k, -(-args.states // n), args.windows, None if args.adaptive else args.volatility, args.policy, args.seed)
             for k in range(n)]
     with mp.Pool(n) as pool:
         data = sum(pool.map(collect_worker, jobs), [])
@@ -141,7 +158,8 @@ def fit(args) -> None:
             for k in ("workload", "savings", "rows", "labels")}
     nets = [fit_one(s, np.concatenate(states), epochs=args.epochs, **data)
             for s in range(args.networks)]
-    LookaheadPolicy(nets, args.margin).save(args.out)
+    adaptive = len(nets[0]["mean"]) != 110
+    LookaheadPolicy(nets, args.margin, lags=LAGS if adaptive else ()).save(args.out)
     print(f"saved {args.out}")
 
 
@@ -153,6 +171,8 @@ if __name__ == "__main__":
     c.add_argument("--states", type=int, default=24_000)
     c.add_argument("--windows", type=int, default=10, help="look-ahead length")
     c.add_argument("--volatility", type=float, default=4.0)
+    c.add_argument("--adaptive", action="store_true",
+                   help="draw volatility (0.4 to 5) and migration weight (0.1 to 1.5) per episode")
     c.add_argument("--policy", default=None, help="agent .npz that drives the episodes")
     c.add_argument("--seed", type=int, default=0)
     c.add_argument("--workers", type=int, default=mp.cpu_count())

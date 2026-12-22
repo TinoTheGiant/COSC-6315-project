@@ -130,6 +130,11 @@ class CostConfig:
     #: Charge two-phase commit for transactions whose participants' primaries
     #: span more than one region.
     two_phase_commit: bool = True
+    #: Who coordinates a multi-region commit. ``"best_participant"`` is the
+    #: paper's model: the cheapest participant, and two rounds from it.
+    #: ``"gateway"`` is closer to CockroachDB: the region that received the
+    #: request, and one round, because its commits run in parallel.
+    commit: Literal["best_participant", "gateway"] = "best_participant"
     #: Latency percentile reported alongside the mean.
     tail_percentile: float = 95.0
 

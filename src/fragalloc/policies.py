@@ -403,6 +403,7 @@ class CostAwarePolicy:
     def _relocations(self, catalog) -> list[list[int]]:
         space = self.action_space
         plans = []
+        legal = space.applicable_mask(catalog)
 
         def place(prefix, fragment, held_by):
             for region in range(space.n_regions):
@@ -414,6 +415,8 @@ class CostAwarePolicy:
                 else:
                     plans.append([*prefix, space.encode(ActionKind.MOVE_REPLICA_TO,
                                                         fragment, region), lease])
+                if not legal[plans[-1][0]]:          # refused or still copying
+                    plans.pop()
 
         for f in range(catalog.n_fragments):
             place([], f, f)
