@@ -1,0 +1,124 @@
+"""Do the policies keep their order when the simulator's assumptions change?
+
+    python scripts/stress_test.py --seeds 32 --seed-start 5000 --out stress.csv \
+        --policies static follow aware0.25 lookahead agent:PATH.zip:dqn1 ahead:PATH.npz:adaptive
+
+One row per scenario, policy and seed. Each scenario changes one thing and no
+policy is retrained:
+
+base     the paper's simulator
+gateway  multi-region commits cost one round from the gateway (CockroachDB's
+         parallel commits), not two rounds from the cheapest participant
+copyN    a replica move takes N windows to arrive (SlowCopySimulator)
+volX     another volatility
+wX       another migration weight
+
+``lease_moves`` and ``lease_reversals`` (a lease returning to a region it left
+within three windows) let a price on lease moves be applied afterwards.
+"""
+from __future__ import annotations
+
+import argparse
+import multiprocessing as mp
+import sys
+from dataclasses import replace
+from pathlib import Path
+
+import pandas as pd
+
+sys.path[:0] = [str(Path(__file__).resolve().parent),
+                str(Path(__file__).resolve().parent.parent / "src")]
+import run_experiment as R  # noqa: E402
+from fragalloc.config import FragAllocConfig  # noqa: E402
+from fragalloc.policies import CostAwarePolicy  # noqa: E402
+from fragalloc.simulator import ClusterSimulator, SlowCopySimulator  # noqa: E402
+
+
+def build(scenario: str, volatility: float, weight: float):
+    cfg = FragAllocConfig()
+    copy = 0
+    if scenario.startswith("vol"):
+        volatility = float(scenario[3:])
+    elif scenario.startswith("w"):
+        weight = float(scenario[1:])
+    elif scenario.startswith("copy"):
+        copy = int(scenario[4:])
+    elif scenario not in ("base", "gateway"):
+        raise SystemExit(f"unknown scenario {scenario}")
+    cfg = cfg.evolve(
+        workload=replace(cfg.workload, volatility=volatility),
+        cost=replace(cfg.cost, read_consistency="primary_only",
+                     commit="gateway" if scenario == "gateway" else "best_participant"),
+        reward=replace(cfg.reward, w_migration=weight))
+    return cfg, (SlowCopySimulator(cfg, copy) if copy else ClusterSimulator(cfg))
+
+
+def register(policy: str, cfg) -> str:
+    if ":" not in policy:
+        if policy.startswith("aware") and policy not in R.POLICY_FACTORIES:
+            h = float(policy[5:])
+            R.POLICY_FACTORIES[policy] = lambda space, seed: CostAwarePolicy(space, horizon=h)
+        return policy
+    kind, path, name = policy.split(":")
+    if kind == "agent":
+        from fragalloc.agent.policy import LearnedPolicy
+        R.POLICY_FACTORIES[name] = lambda space, seed: LearnedPolicy(path, cfg)
+    else:
+        from fragalloc.agent.lookahead import LookaheadPolicy
+        R.POLICY_FACTORIES[name] = lambda space, seed: LookaheadPolicy.load(path)
+    return name
+
+
+def job(a) -> pd.DataFrame:
+    scenario, policy, seed, volatility, weight = a
+    import torch
+    torch.set_num_threads(1)
+    cfg, sim = build(scenario, volatility, weight)
+    leases, episode = [], sim.step
+
+    def step(index):
+        before = sim.catalog.copy()
+        out = episode(index)
+        if len(before.primary) == len(sim.catalog.primary):
+            for f in range(sim.catalog.n_fragments):
+                if before.primary[f] != sim.catalog.primary[f]:
+                    leases.append((sim._steps_taken, int(sim.catalog.boundaries[f]),
+                                   int(before.primary[f]), int(sim.catalog.primary[f])))
+        return out
+
+    sim.step = step
+    name = register(policy, cfg)
+    d = R.summarize(R.run_episode(cfg, name, seed, sim=sim), cfg.cost.tail_percentile)
+    reversals = sum(any(c == cell and src == to and 0 < t - s <= 3 for s, c, src, _ in leases)
+                    for t, cell, _, to in leases)
+    r = cfg.reward
+    d["cost"] = (d.mean_latency_ms / r.latency_scale_ms + r.w_migration * d.gb_moved_total / 2000
+                 + r.w_imbalance * d.load_imbalance)
+    return d.assign(scenario=scenario, lease_moves=len(leases), lease_reversals=reversals)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--scenarios", nargs="+", default=["base", "gateway", "copy1", "copy3"])
+    ap.add_argument("--policies", nargs="+", default=["static", "follow", "aware0.25", "lookahead"])
+    ap.add_argument("--seeds", type=int, default=8)
+    ap.add_argument("--seed-start", type=int, default=1000)
+    ap.add_argument("--volatility", type=float, default=4.0)
+    ap.add_argument("--w-migration", type=float, default=0.30)
+    ap.add_argument("--workers", type=int, default=mp.cpu_count())
+    ap.add_argument("--out", type=Path, required=True)
+    a = ap.parse_args()
+    jobs = [(c, p, s, a.volatility, a.w_migration) for c in a.scenarios for p in a.policies
+            for s in range(a.seed_start, a.seed_start + a.seeds)]
+    with mp.Pool(a.workers) as pool:
+        out = pd.concat(pool.imap_unordered(job, jobs), ignore_index=True)
+    out = out.sort_values(["scenario", "policy", "seed"])
+    out.to_csv(a.out, index=False)
+    print(out.groupby(["scenario", "policy"])[
+        ["cost", "mean_latency_ms", "gb_moved_total", "lease_moves", "lease_reversals",
+         "final_fragments"]].mean().round(3).to_string())
+
+
+if __name__ == "__main__":
+    main()

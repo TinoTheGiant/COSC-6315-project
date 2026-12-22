@@ -41,7 +41,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from fragalloc.actions import ActionKind, ActionSpace  # noqa: E402
+from fragalloc.actions import ActionKind  # noqa: E402
 from fragalloc.config import FragAllocConfig  # noqa: E402
 from fragalloc.cost import evaluate  # noqa: E402
 from fragalloc.policies import (  # noqa: E402
@@ -152,13 +152,14 @@ def config_digest(cfg: FragAllocConfig) -> str:
 
 # -------------------------------------------------------------------- the run
 
-def run_episode(cfg: FragAllocConfig, policy_key: str, seed: int) -> pd.DataFrame:
+def run_episode(cfg: FragAllocConfig, policy_key: str, seed: int,
+                sim: ClusterSimulator | None = None) -> pd.DataFrame:
     """One seeded episode under one policy, as one row per window."""
-    space = ActionSpace(cfg.catalog.max_fragments, cfg.n_regions)
+    sim = ClusterSimulator(cfg) if sim is None else sim
+    space = sim.action_space
     factory = POLICY_FACTORIES[policy_key]
     policy = factory(space, seed) if factory else None
 
-    sim = ClusterSimulator(cfg)
     sim.reset(seed=seed)
     if policy is not None:
         policy.reset()
