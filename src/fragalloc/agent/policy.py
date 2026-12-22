@@ -20,7 +20,6 @@ from typing import Any
 import numpy as np
 
 from fragalloc.config import FragAllocConfig
-from fragalloc.env import observe
 from fragalloc.observation import ObservationEncoder
 from fragalloc.simulator import ClusterSimulator
 
@@ -66,8 +65,9 @@ class LearnedPolicy:
 
     def act(self, sim: ClusterSimulator) -> int:
         from fragalloc.agent.masked_dqn import policy_mask, select_action
+        from fragalloc.agent.guided import policy_observation
 
-        obs = observe(self._encoder_for_sim(sim), sim)
+        obs = policy_observation(self.model, self._encoder_for_sim(sim), sim)
         return select_action(self.model, obs,
                              policy_mask(self.model, sim),
                              sim.action_space.noop_index, self.mode, self.deterministic)

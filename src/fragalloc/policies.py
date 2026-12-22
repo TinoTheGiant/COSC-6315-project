@@ -444,6 +444,20 @@ class CostAwarePolicy:
         return best_plan[0]
 
 
+def priced_net(sim: ClusterSimulator, horizon: float) -> np.ndarray:
+    """``(F, R)`` saving over ``horizon`` windows, less the movement charge, of
+    making each region each shard's primary. In reward units; the demand is the
+    window just finished."""
+    catalog, window, weights = sim.catalog, sim.last.window, sim.cfg.reward
+    demand = catalog.aggregate_cells(window.reads + window.writes)
+    cost = demand @ sim.topology.rtt / window.total_requests          # (F, R) ms
+    gain = cost[np.arange(catalog.n_fragments), catalog.primary][:, None] - cost
+    moved = np.where(catalog.replicas, 0.0, catalog.sizes_bytes[:, None])
+    charge = (weights.w_migration * moved
+              / (sim.cfg.catalog.dataset_bytes * weights.migration_scale_fraction))
+    return horizon * weights.w_latency * gain / weights.latency_scale_ms - charge
+
+
 class PricedFollowPolicy:
     """Follow traffic, plus the price of movement, and nothing else.
 
@@ -467,14 +481,7 @@ class PricedFollowPolicy:
     def act(self, sim: ClusterSimulator) -> int:
         if self._queue:
             return self._queue.pop(0)
-        catalog, window, weights = sim.catalog, sim.last.window, sim.cfg.reward
-        demand = catalog.aggregate_cells(window.reads + window.writes)
-        cost = demand @ sim.topology.rtt / window.total_requests          # (F, R) ms
-        gain = cost[np.arange(catalog.n_fragments), catalog.primary][:, None] - cost
-        moved = np.where(catalog.replicas, 0.0, catalog.sizes_bytes[:, None])
-        charge = (weights.w_migration * moved
-                  / (sim.cfg.catalog.dataset_bytes * weights.migration_scale_fraction))
-        net = self.horizon * weights.w_latency * gain / weights.latency_scale_ms - charge
+        catalog, net = sim.catalog, priced_net(sim, self.horizon)
         fragment, region = np.unravel_index(int(net.argmax()), net.shape)
         if net[fragment, region] <= 1e-9:
             return self.action_space.noop_index

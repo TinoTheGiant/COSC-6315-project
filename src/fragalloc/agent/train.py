@@ -51,8 +51,14 @@ class SeedRotatingEnv(FragAllocEnv):
     """
 
     def __init__(self, config: FragAllocConfig, seeds: list[int],
-                 mask_splits: bool = False) -> None:
+                 mask_splits: bool = False, prior_horizon: float | None = None,
+                 reward_offset: float = 0.0) -> None:
         super().__init__(config)
+        self._prior_horizon, self._reward_offset = prior_horizon, reward_offset
+        if prior_horizon is not None:
+            from fragalloc.agent.guided import guided_space
+            self.observation_space = guided_space(self.observation_space,
+                                                  int(self.action_space.n))
         self._mask_splits = mask_splits
         self._seeds = list(seeds)
         self._next = 0
@@ -62,6 +68,15 @@ class SeedRotatingEnv(FragAllocEnv):
             seed = self._seeds[self._next % len(self._seeds)]
             self._next += 1
         return super().reset(seed=seed, options=options)
+
+    def _observe(self) -> np.ndarray:
+        if self._prior_horizon is None:
+            return super()._observe()
+        from fragalloc.agent.guided import guided_observation
+        return guided_observation(self.encoder, self.sim, self._prior_horizon)
+
+    def _reward(self, result, action: int) -> float:
+        return super()._reward(result, action) + self._reward_offset
 
     def action_masks(self) -> np.ndarray:
         mask = super().action_masks()
@@ -84,14 +99,15 @@ def evaluate_greedy(
     from fragalloc.observation import ObservationEncoder
     from fragalloc.policies import rollout
     from fragalloc.simulator import ClusterSimulator
-    from fragalloc.env import observe
+    from fragalloc.agent.guided import policy_observation
+    from fragalloc.reward import reward
 
     class _Greedy:
         def __init__(self, encoder: ObservationEncoder) -> None:
             self.encoder = encoder
 
         def act(self, sim: ClusterSimulator) -> int:
-            return select_action(model, observe(self.encoder, sim),
+            return select_action(model, policy_observation(model, self.encoder, sim),
                                  policy_mask(model, sim),
                                  sim.action_space.noop_index, eval_mode, True)
 
@@ -99,7 +115,7 @@ def evaluate_greedy(
             return None
 
     eval_mode = resolve_eval_mode(model, mode)
-    latencies, tails, moved = [], [], []
+    latencies, tails, moved, costs = [], [], [], []
     for seed in seeds:
         sim = ClusterSimulator(env_config)
         records = rollout(sim, _Greedy(ObservationEncoder(env_config, sim.topology)),
@@ -107,7 +123,14 @@ def evaluate_greedy(
         latencies.append(float(np.mean([r["mean_latency_ms"] for r in records])))
         tails.append(float(np.mean([r["tail_latency_ms"] for r in records])))
         moved.append(float(np.sum([r["bytes_moved"] for r in records])) / 1e9)
+        # The objective cost of the paper: no charge for inapplicable actions,
+        # which a masked agent never takes.
+        costs.append(-float(np.mean([
+            reward(env_config, mean_latency_ms=r["mean_latency_ms"],
+                   bytes_moved=r["bytes_moved"], load_imbalance=r["load_imbalance"],
+                   applied=True, is_noop=False) for r in records])))
     return {
+        "cost": float(np.mean(costs)),
         "mean_latency_ms": float(np.mean(latencies)),
         "mean_tail_latency_ms": float(np.mean(tails)),
         "gb_moved": float(np.mean(moved)),
@@ -129,14 +152,25 @@ def _make_eval_callback(agent_config: DQNConfig, env_config: FragAllocConfig,
     eval_seeds = list(range(agent_config.eval_seed_start,
                             agent_config.eval_seed_start + agent_config.eval_episodes))
 
+    criterion = {"latency": "mean_latency_ms", "cost": "cost"}[agent_config.select_on]
+
     class _Eval(BaseCallback):
         def __init__(self) -> None:
             super().__init__(verbose=0)
             self.best = float("inf")
 
         def _on_step(self) -> bool:
-            if self.num_timesteps % agent_config.eval_every_steps != 0:
-                return True
+            if self.num_timesteps % agent_config.eval_every_steps == 0:
+                self._score()
+            return True
+
+        def _on_training_start(self) -> None:
+            # A guided agent is already a policy. Score it before it learns, so
+            # training can only be credited with what it adds.
+            if agent_config.prior_horizon is not None:
+                self._score()
+
+        def _score(self) -> None:
             scores = evaluate_greedy(self.model, env_config, eval_seeds)
             row = {"timestep": int(self.num_timesteps), **scores}
             history.append(row)
@@ -144,13 +178,13 @@ def _make_eval_callback(agent_config: DQNConfig, env_config: FragAllocConfig,
                 self.logger.record(f"eval/{key}", value)
             print(f"  [{self.num_timesteps:>8d}] "
                   f"latency {scores['mean_latency_ms']:7.2f} ms  "
-                  f"moved {scores['gb_moved']:7.1f} GB", flush=True)
-            if scores["mean_latency_ms"] < self.best:
-                self.best = scores["mean_latency_ms"]
+                  f"moved {scores['gb_moved']:7.1f} GB  "
+                  f"cost {scores['cost']:.4f}", flush=True)
+            if scores[criterion] < self.best:
+                self.best = scores[criterion]
                 self.model.save(str(outdir / "best_model"))
                 (outdir / "best_model.json").write_text(
                     json.dumps(row, indent=2), encoding="utf-8")
-            return True
 
     return _Eval()
 
@@ -175,16 +209,26 @@ def train(
     env_config.save(outdir / "env_config.json")
 
     env = SeedRotatingEnv(env_config, list(range(agent_config.train_seeds)),
-                          mask_splits=agent_config.mask_splits)
+                          mask_splits=agent_config.mask_splits,
+                          prior_horizon=agent_config.prior_horizon,
+                          reward_offset=agent_config.reward_offset)
+    guided = agent_config.prior_horizon is not None
+    policy, kwargs = "MlpPolicy", agent_config.to_sb3_kwargs()
+    if guided:
+        from fragalloc.agent.guided import GuidedDQNPolicy
+        policy = GuidedDQNPolicy
+        kwargs["policy_kwargs"]["prior_scale"] = agent_config.prior_scale
     model = MaskedDQN(
-        "MlpPolicy", env,
+        policy, env,
         tensorboard_log=str(outdir / "tensorboard") if tensorboard else None,
         verbose=0,
-        **agent_config.to_sb3_kwargs(),
+        **kwargs,
     )
     # Saved in the archive, so an evaluation cannot hand the agent an action it
     # was never allowed to learn about.
     model.mask_splits = agent_config.mask_splits
+    if guided:
+        model.prior_horizon = agent_config.prior_horizon
 
     print(f"training into {outdir}")
     print(f"  {agent_config.total_timesteps:,} steps, "
@@ -221,7 +265,8 @@ def train(
     print(f"  done in {elapsed / 60:.1f} min "
           f"({agent_config.total_timesteps / max(elapsed, 1e-9):.0f} steps/s)")
     if history:
-        best = min(history, key=lambda r: r["mean_latency_ms"])
-        print(f"  best held-out latency {best['mean_latency_ms']:.2f} ms "
+        key = "cost" if agent_config.select_on == "cost" else "mean_latency_ms"
+        best = min(history, key=lambda r: r[key])
+        print(f"  best validation latency {best['mean_latency_ms']:.2f} ms, cost {best['cost']:.4f} "
               f"at step {best['timestep']:,}")
     return outdir

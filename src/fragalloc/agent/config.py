@@ -82,6 +82,21 @@ class DQNConfig:
     #: network and action indexing stay the same, so only the choice differs.
     mask_splits: bool = False
 
+    #: Start from the priced-follow rule and learn corrections to it
+    #: (fragalloc.agent.guided). None is the plain agent. The value is the
+    #: rule's horizon; ``prior_scale`` turns its one-window estimate into the
+    #: scale of a discounted return.
+    prior_horizon: float | None = None
+    prior_scale: float = 3.0
+    #: Added to every training reward. The reward sits near -1.7, so at gamma
+    #: 0.99 every action value sits near -170 whilst actions differ by
+    #: hundredths. An offset removes that shared level and changes no ranking,
+    #: because episodes truncate and never terminate.
+    reward_offset: float = 0.0
+    #: What picks the checkpoint: "latency" (as published) or "cost", the
+    #: objective the agent is judged on.
+    select_on: str = "latency"
+
     seed: int = 0
     device: str = "auto"
 
