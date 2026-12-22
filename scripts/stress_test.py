@@ -58,8 +58,9 @@ def build(scenario: str, volatility: float, weight: float):
 def register(policy: str, cfg) -> str:
     if ":" not in policy:
         if policy.startswith("aware") and policy not in R.POLICY_FACTORIES:
-            h = float(policy[5:])
-            R.POLICY_FACTORIES[policy] = lambda space, seed: CostAwarePolicy(space, horizon=h)
+            h, split = float(policy[5:].rstrip("s")), policy.endswith("s")
+            R.POLICY_FACTORIES[policy] = lambda space, seed: CostAwarePolicy(
+                space, horizon=h, allow_split=split)
         return policy
     kind, path, name = policy.split(":")
     if kind == "agent":
