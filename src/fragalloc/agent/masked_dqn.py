@@ -347,6 +347,13 @@ def resolve_eval_mode(model: Any, requested: str | bool = "auto") -> str:
     return requested
 
 
+def policy_mask(model: Any, sim: Any) -> np.ndarray:
+    """The actions open to ``model`` now: applicable ones, less splits if it was
+    trained without them (``DQNConfig.mask_splits``)."""
+    mask = sim.action_space.applicable_mask(sim.catalog)
+    return sim.action_space.without_splits(mask) if getattr(model, "mask_splits", False) else mask
+
+
 def select_action(model: Any, obs: np.ndarray, mask: np.ndarray, noop_index: int,
                   mode: str, deterministic: bool = True) -> int:
     """One action from ``model`` under a mode already checked by :func:`resolve_eval_mode`."""

@@ -46,8 +46,10 @@ from fragalloc.config import FragAllocConfig  # noqa: E402
 from fragalloc.cost import evaluate  # noqa: E402
 from fragalloc.policies import (  # noqa: E402
     ApplicableRandomPolicy,
+    CostAwarePolicy,
     FollowTrafficPolicy,
     LionStylePolicy,
+    PricedFollowPolicy,
     RandomPolicy,
     StaticHashPolicy,
     ThrottledFollowPolicy,
@@ -68,6 +70,15 @@ POLICY_FACTORIES = {
     "follow4": lambda space, seed: ThrottledFollowPolicy(space, every=4),
     "follow8": lambda space, seed: ThrottledFollowPolicy(space, every=8),
     "random-valid": lambda space, seed: ApplicableRandomPolicy(space, seed=seed),
+    # Told the reward's own price of movement, and learns nothing. The number
+    # is the horizon in windows; "s" adds splitting.
+    **{f"aware{h}": (lambda space, seed, h=h: CostAwarePolicy(space, horizon=h))
+       for h in (0.25, 0.5, 1, 2, 3, 5, 8, 12, 20)},
+    # The same price on follow traffic's own signal.
+    **{f"priced{h}": (lambda space, seed, h=h: PricedFollowPolicy(space, horizon=h))
+       for h in (1, 2, 3, 5, 8, 12, 20, 40)},
+    **{f"aware{h}s": (lambda space, seed, h=h: CostAwarePolicy(space, horizon=h, allow_split=True))
+       for h in (1, 2, 3, 5, 8, 12, 20)},
     "best": None,
     # ``agent`` is filled in at startup from --model. It is listed here so the
     # argument parser accepts it and so the trained policy is driven by exactly

@@ -77,7 +77,7 @@ def test_every_hyperparameter_reaches_either_sb3_or_the_training_loop() -> None:
     """
     consumed_by_training_loop = {
         "total_timesteps", "net_arch", "eval_every_steps", "eval_episodes",
-        "train_seeds", "eval_seed_start",
+        "train_seeds", "eval_seed_start", "mask_splits",
     }
     fields = set(DQNConfig().to_dict())
     unaccounted = fields - set(DQNConfig().to_sb3_kwargs()) - consumed_by_training_loop

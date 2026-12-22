@@ -49,6 +49,9 @@ def main() -> None:
                         "CockroachDB serves a plain SELECT only from the leaseholder")
     parser.add_argument("--n-steps", type=int, default=None,
                         help="n-step returns; 1 is plain DQN (ADR-0014)")
+    parser.add_argument("--mask-splits", action="store_true",
+                        help="train and evaluate without SPLIT: the ablation for "
+                             "what fragmentation adds")
     parser.add_argument("--outdir", type=Path, default=None)
     parser.add_argument("--no-tensorboard", action="store_true")
     args = parser.parse_args()
@@ -80,6 +83,8 @@ def main() -> None:
         changes["seed"] = args.seed
     if args.n_steps is not None:
         changes["n_steps"] = args.n_steps
+    if args.mask_splits:
+        changes["mask_splits"] = True
     if changes:
         agent_cfg = replace(agent_cfg, **changes)
 

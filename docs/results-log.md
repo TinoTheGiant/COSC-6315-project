@@ -881,3 +881,49 @@ episode CSVs are still to be archived.
   `agent_n1` and are no longer used by the paper.
 - `Not claimed:` that agent 3's seed-2003 behaviour is understood; it is
   reported as observed.
+
+## A rule that knows the price of movement beats every trained agent (22 December 2026)
+
+The paper's threats section says no rule that weighs the saving of a move
+against its charge was tested, "so we have not shown that the agent's trade
+needs learning". Two such rules were added (`CostAwarePolicy`,
+`PricedFollowPolicy`), given the reward's own weights. Each has one parameter,
+the number of windows `h` a saving is assumed to last. It was chosen on
+validation seeds 1000 to 1007 at w = 0.30: h = 0.25, the smallest tried.
+
+At that setting the rule moved no data on any seed. It only moves leases, to
+whichever of a shard's three existing replicas is best now.
+
+| Volatility 4, simulator | Seeds 2000-2007: ms / GB / cost | Fresh seeds 3000-3015: ms / GB / cost |
+|---|---|---|
+| Cost-aware, h = 0.25 (selected) | 132.2 / 0 / 1.387 | 137.5 / 0 / 1.439 |
+| Cost-aware, h = 1 | 134.2 / 110 / 1.432 | 135.9 / 102 / 1.447 |
+| Priced follow, h = 1 (follow's signal only) | 135.0 / 18 / 1.418 | 140.6 / 16 / 1.470 |
+| Follow traffic | 148.8 / 868 / 1.712 | 154.9 / 880 / 1.770 |
+| Agents, mean of four | 165.7 / 174 / 1.773 | 167.3 / 186 / 1.793 |
+| Static hash | 192.1 / 0 / 1.959 | 197.5 / 0 / 2.012 |
+
+Paired over fresh seeds, the selected rule is 29.8 ms faster than the mean of
+the agents (95% bootstrap [27.4, 32.5]) and costs 0.354 less ([0.330, 0.380]).
+It is below the best of the four agents on all 24 held-out and fresh seeds, on
+latency and on cost. The four agents, static, follow and Lion-style rows on
+2000 to 2007 reproduce `heldout-rf3.csv`, so the harness is unchanged.
+
+What it does and does not show:
+
+- On this setup the DQN has not learned anything a one-line rule misses.
+- It is not only access to the cost model: priced follow sees what follow sees.
+- Moving data does pay under slow drift. Follow traffic beats the selected rule
+  by 18.7 ms at volatility 0.5 and 16.2 ms at 1, ties at 2 and loses at 4
+  (seeds 0 to 7), though h was tuned at volatility 4 only.
+- Splitting did not help the rule: the split variants scored worse at every h
+  from 1 to 12 on validation. That is a verdict on this rule's splits only.
+- Simulator only. CockroachDB refuses some lease moves, and lease moves are free
+  in the objective; 76% of the rule's windows move one. It has not run on the
+  cluster.
+
+Per-seed rows: `results/recorded/cost-aware.csv`. Policies: `aware0.25`,
+`aware1`, `priced1` in `scripts/run_experiment.py`.
+
+`--mask-splits` was added to `scripts/train.py` for the splitting ablation. No
+agent has been trained with it yet.

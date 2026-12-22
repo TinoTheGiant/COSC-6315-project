@@ -65,11 +65,11 @@ class LearnedPolicy:
         return self._encoder
 
     def act(self, sim: ClusterSimulator) -> int:
-        from fragalloc.agent.masked_dqn import select_action
+        from fragalloc.agent.masked_dqn import policy_mask, select_action
 
         obs = observe(self._encoder_for_sim(sim), sim)
         return select_action(self.model, obs,
-                             sim.action_space.applicable_mask(sim.catalog),
+                             policy_mask(self.model, sim),
                              sim.action_space.noop_index, self.mode, self.deterministic)
 
     def reset(self) -> None:
@@ -85,4 +85,5 @@ class LearnedPolicy:
             "deterministic": self.deterministic,
             "trained_with_mask": bool(getattr(self.model, "trained_with_mask", False)),
             "eval_mode": self.mode,
+            "mask_splits": bool(getattr(self.model, "mask_splits", False)),
         }

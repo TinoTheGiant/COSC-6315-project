@@ -77,6 +77,11 @@ class DQNConfig:
     train_seeds: int = 64
     eval_seed_start: int = 1_000
 
+    #: Remove SPLIT from the actions the agent may take, in training and
+    #: evaluation alike. The ablation for what fragmentation adds: observation,
+    #: network and action indexing stay the same, so only the choice differs.
+    mask_splits: bool = False
+
     seed: int = 0
     device: str = "auto"
 

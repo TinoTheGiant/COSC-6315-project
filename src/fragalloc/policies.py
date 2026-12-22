@@ -9,6 +9,7 @@ threshold rebalancing and a Lion-style cost-model rebalancer -- belong in
 
 from __future__ import annotations
 
+import copy
 from typing import Protocol
 
 import numpy as np
@@ -349,3 +350,136 @@ class LionStylePolicy:
             if mask[index]:
                 return index
         return self.action_space.noop_index
+
+
+class CostAwarePolicy:
+    """Relocate a shard only when the saving it expects outweighs the charge.
+
+    The control the paper said was missing. Follow traffic ignores the price of
+    movement and the agent is trained on it, so "the agent moves a fifth of the
+    data" could mean only that the agent was told the price. This rule is told
+    the price too, and learns nothing.
+
+    Each window it scores the relocations open to it with the cost model, on
+    the demand of the window just finished, as if the relocation were complete::
+
+        net = horizon * (drop in per-window latency and imbalance cost)
+              - w_migration * bytes / migration scale
+
+    and issues the first action of the best one if ``net`` is positive. The
+    weights and scales are the reward's own, so the rule and the agent optimize
+    one objective. ``horizon``, the number of windows a saving is assumed to
+    last, is its only parameter; choose it on the validation seeds, never on
+    the held-out ones.
+
+    A relocation is a lease move (free), or a replica move with the lease move
+    onto it. With ``allow_split`` it may also be a split followed by relocating
+    one half. Multi-window relocations are finished before anything else is
+    considered. The rule reads transaction templates through the cost model, as
+    the Lion-style planner does; it never sees a future window.
+    """
+
+    def __init__(self, action_space: ActionSpace, *, horizon: float,
+                 allow_split: bool = False) -> None:
+        if horizon <= 0:
+            raise ValueError("horizon must be positive")
+        self.action_space = action_space
+        self.horizon = float(horizon)
+        self.allow_split = allow_split
+        self._queue: list[int] = []
+
+    def reset(self) -> None:
+        self._queue = []
+
+    @staticmethod
+    def _window_cost(sim: ClusterSimulator, catalog) -> float:
+        from fragalloc.cost import evaluate
+        from fragalloc.reward import reward
+
+        cost = evaluate(catalog, sim.last.window, sim.generator, sim.topology, sim.cfg.cost)
+        return -reward(sim.cfg, mean_latency_ms=cost.mean_latency_ms, bytes_moved=0.0,
+                       load_imbalance=cost.load_imbalance, applied=True, is_noop=False)
+
+    def _relocations(self, catalog) -> list[list[int]]:
+        space = self.action_space
+        plans = []
+
+        def place(prefix, fragment, held_by):
+            for region in range(space.n_regions):
+                if region == catalog.primary[held_by]:
+                    continue
+                lease = space.encode(ActionKind.MOVE_LEASE, fragment, region)
+                if catalog.replicas[held_by, region]:
+                    plans.append([*prefix, lease])
+                else:
+                    plans.append([*prefix, space.encode(ActionKind.MOVE_REPLICA_TO,
+                                                        fragment, region), lease])
+
+        for f in range(catalog.n_fragments):
+            place([], f, f)
+            if (self.allow_split and catalog.n_fragments < space.max_fragments
+                    and catalog.sizes_cells[f] >= 2):
+                split = space.encode(ActionKind.SPLIT, f)
+                place([split], f, f)          # left half keeps index f
+                place([split], f + 1, f)      # right half inherits f's placement
+        return plans
+
+    def act(self, sim: ClusterSimulator) -> int:
+        if self._queue:
+            return self._queue.pop(0)
+        weights, dataset = sim.cfg.reward, sim.cfg.catalog.dataset_bytes
+        base = self._window_cost(sim, sim.catalog)
+        best_net, best_plan = 1e-9, None
+        for plan in self._relocations(sim.catalog):
+            trial = copy.deepcopy(sim.catalog)
+            moved = sum(self.action_space.apply(trial, a, sim.topology.rtt).bytes_moved
+                        for a in plan)
+            charge = weights.w_migration * moved / (dataset * weights.migration_scale_fraction)
+            net = self.horizon * (base - self._window_cost(sim, trial)) - charge
+            if net > best_net:
+                best_net, best_plan = net, plan
+        if best_plan is None:
+            return self.action_space.noop_index
+        self._queue = best_plan[1:]
+        return best_plan[0]
+
+
+class PricedFollowPolicy:
+    """Follow traffic, plus the price of movement, and nothing else.
+
+    :class:`CostAwarePolicy` is told the whole cost model. This one sees only
+    what follow traffic sees, the round trips from each shard's readers and
+    writers to its primary, and weighs that saving over ``horizon`` windows
+    against the reward's migration charge. If it does as well, the gain comes
+    from pricing movement and not from knowing how commits and quorums cost.
+    """
+
+    def __init__(self, action_space: ActionSpace, *, horizon: float) -> None:
+        if horizon <= 0:
+            raise ValueError("horizon must be positive")
+        self.action_space = action_space
+        self.horizon = float(horizon)
+        self._queue: list[int] = []
+
+    def reset(self) -> None:
+        self._queue = []
+
+    def act(self, sim: ClusterSimulator) -> int:
+        if self._queue:
+            return self._queue.pop(0)
+        catalog, window, weights = sim.catalog, sim.last.window, sim.cfg.reward
+        demand = catalog.aggregate_cells(window.reads + window.writes)
+        cost = demand @ sim.topology.rtt / window.total_requests          # (F, R) ms
+        gain = cost[np.arange(catalog.n_fragments), catalog.primary][:, None] - cost
+        moved = np.where(catalog.replicas, 0.0, catalog.sizes_bytes[:, None])
+        charge = (weights.w_migration * moved
+                  / (sim.cfg.catalog.dataset_bytes * weights.migration_scale_fraction))
+        net = self.horizon * weights.w_latency * gain / weights.latency_scale_ms - charge
+        fragment, region = np.unravel_index(int(net.argmax()), net.shape)
+        if net[fragment, region] <= 1e-9:
+            return self.action_space.noop_index
+        lease = self.action_space.encode(ActionKind.MOVE_LEASE, int(fragment), int(region))
+        if catalog.replicas[fragment, region]:
+            return lease
+        self._queue = [lease]
+        return self.action_space.encode(ActionKind.MOVE_REPLICA_TO, int(fragment), int(region))

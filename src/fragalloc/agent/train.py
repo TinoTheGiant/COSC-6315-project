@@ -50,8 +50,10 @@ class SeedRotatingEnv(FragAllocEnv):
     sample.
     """
 
-    def __init__(self, config: FragAllocConfig, seeds: list[int]) -> None:
+    def __init__(self, config: FragAllocConfig, seeds: list[int],
+                 mask_splits: bool = False) -> None:
         super().__init__(config)
+        self._mask_splits = mask_splits
         self._seeds = list(seeds)
         self._next = 0
 
@@ -60,6 +62,10 @@ class SeedRotatingEnv(FragAllocEnv):
             seed = self._seeds[self._next % len(self._seeds)]
             self._next += 1
         return super().reset(seed=seed, options=options)
+
+    def action_masks(self) -> np.ndarray:
+        mask = super().action_masks()
+        return self.sim.action_space.without_splits(mask) if self._mask_splits else mask
 
 
 def evaluate_greedy(
@@ -74,7 +80,7 @@ def evaluate_greedy(
     ``mode`` is an evaluation mode from :mod:`fragalloc.agent.masked_dqn`; the
     default follows how ``model`` was trained, and a mismatch raises.
     """
-    from fragalloc.agent.masked_dqn import resolve_eval_mode, select_action
+    from fragalloc.agent.masked_dqn import policy_mask, resolve_eval_mode, select_action
     from fragalloc.observation import ObservationEncoder
     from fragalloc.policies import rollout
     from fragalloc.simulator import ClusterSimulator
@@ -86,7 +92,7 @@ def evaluate_greedy(
 
         def act(self, sim: ClusterSimulator) -> int:
             return select_action(model, observe(self.encoder, sim),
-                                 sim.action_space.applicable_mask(sim.catalog),
+                                 policy_mask(model, sim),
                                  sim.action_space.noop_index, eval_mode, True)
 
         def reset(self) -> None:
@@ -168,13 +174,17 @@ def train(
     agent_config.save(outdir / "agent_config.json")
     env_config.save(outdir / "env_config.json")
 
-    env = SeedRotatingEnv(env_config, list(range(agent_config.train_seeds)))
+    env = SeedRotatingEnv(env_config, list(range(agent_config.train_seeds)),
+                          mask_splits=agent_config.mask_splits)
     model = MaskedDQN(
         "MlpPolicy", env,
         tensorboard_log=str(outdir / "tensorboard") if tensorboard else None,
         verbose=0,
         **agent_config.to_sb3_kwargs(),
     )
+    # Saved in the archive, so an evaluation cannot hand the agent an action it
+    # was never allowed to learn about.
+    model.mask_splits = agent_config.mask_splits
 
     print(f"training into {outdir}")
     print(f"  {agent_config.total_timesteps:,} steps, "

@@ -228,3 +228,9 @@ class ActionSpace:
 
         mask[self._noop] = True
         return mask
+
+    def without_splits(self, mask: np.ndarray) -> np.ndarray:
+        """A copy of ``mask`` with every SPLIT removed: the splitting ablation."""
+        mask = mask.copy()
+        mask[self._split_base:self._noop] = False
+        return mask
