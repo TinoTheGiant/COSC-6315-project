@@ -35,7 +35,23 @@ from fragalloc.harness.driver import port_connector               # noqa: E402
 from fragalloc.harness.cluster import freeze_rebalancer, release_rebalancer  # noqa: E402
 from fragalloc.harness.env import ClusterFragAllocEnv, bytes_added  # noqa: E402
 from fragalloc.harness.placement import PsycopgSql, resolve_stores  # noqa: E402
-from fragalloc.policies import FollowTrafficPolicy, LionStylePolicy  # noqa: E402
+from fragalloc.policies import CostAwarePolicy, FollowTrafficPolicy, LionStylePolicy  # noqa: E402
+
+LOOKAHEAD_WEIGHTS = (Path(__file__).resolve().parent.parent
+                     / "results" / "recorded" / "lookahead-v4.npz")
+
+
+def simulator_view(env: ClusterFragAllocEnv) -> SimpleNamespace:
+    """The cluster's state under the attribute names policies read on the simulator.
+
+    Placement is the one read back from CockroachDB and cost is measured. A
+    policy that scores moves with the cost model does so on that placement.
+    """
+    return SimpleNamespace(
+        cfg=env.cfg, topology=env.topology, action_space=env.space,
+        catalog=env.catalog, generator=env.generator, window_index=env._t,
+        churn_history=env.churn, progress=env.progress,
+        last=SimpleNamespace(window=env._window, cost=env._last_cost))
 
 
 def chooser(name: str, env: ClusterFragAllocEnv, model_path: str | None, seed: int):
@@ -57,6 +73,14 @@ def chooser(name: str, env: ClusterFragAllocEnv, model_path: str | None, seed: i
         return lambda obs: lion.act(SimpleNamespace(
             catalog=env.catalog, generator=env.generator,
             last=SimpleNamespace(window=env._window)))
+    if name == "aware":
+        # The rule at the horizon chosen on validation seeds (docs/results-log.md).
+        aware = CostAwarePolicy(space, horizon=0.25)
+        return lambda obs: aware.act(simulator_view(env))
+    if name == "lookahead":
+        from fragalloc.agent.lookahead import LookaheadPolicy
+        ahead = LookaheadPolicy.load(LOOKAHEAD_WEIGHTS)
+        return lambda obs: ahead.act(simulator_view(env))
     if name == "agent":
         from fragalloc.agent.masked_dqn import MaskedDQN, resolve_eval_mode, select_action
         if not model_path:
@@ -72,7 +96,8 @@ def chooser(name: str, env: ClusterFragAllocEnv, model_path: str | None, seed: i
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--policy", choices=("static", "random", "follow", "lion", "crdb", "agent"), default="static")
+    ap.add_argument("--policy", choices=("static", "random", "follow", "lion", "crdb", "aware", "lookahead",
+                                         "agent"), default="static")
     ap.add_argument("--model", default=None)
     ap.add_argument("--seed", type=int, default=2000, help="workload seed (held-out range)")
     ap.add_argument("--windows", type=int, default=5)

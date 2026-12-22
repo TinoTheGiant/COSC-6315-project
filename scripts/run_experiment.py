@@ -54,8 +54,13 @@ from fragalloc.policies import (  # noqa: E402
     StaticHashPolicy,
     ThrottledFollowPolicy,
 )
+from fragalloc.agent.lookahead import LookaheadPolicy  # noqa: E402
 from fragalloc.oracle import exact_oracle  # noqa: E402
 from fragalloc.simulator import ClusterSimulator  # noqa: E402
+
+#: The agent the 22 December results-log entry reports.
+LOOKAHEAD_WEIGHTS = (Path(__file__).resolve().parent.parent
+                     / "results" / "recorded" / "lookahead-v4.npz")
 
 #: Policies the runner knows how to build. ``best`` is not a policy; it is the
 #: exact per-window minimum latency at fixed shard boundaries (fragalloc.oracle).
@@ -79,6 +84,9 @@ POLICY_FACTORIES = {
        for h in (1, 2, 3, 5, 8, 12, 20, 40)},
     **{f"aware{h}s": (lambda space, seed, h=h: CostAwarePolicy(space, horizon=h, allow_split=True))
        for h in (1, 2, 3, 5, 8, 12, 20)},
+    # Learns from simulated look-ahead (fragalloc.agent.lookahead). Weights are
+    # committed, so it runs without --model.
+    "lookahead": lambda space, seed: LookaheadPolicy.load(LOOKAHEAD_WEIGHTS),
     "best": None,
     # ``agent`` is filled in at startup from --model. It is listed here so the
     # argument parser accepts it and so the trained policy is driven by exactly
@@ -391,6 +399,8 @@ def main() -> None:
                         choices=list(POLICY_FACTORIES))
     parser.add_argument("--model", type=Path, default=None,
                         help="a trained model (.zip) to evaluate as the 'agent' policy")
+    parser.add_argument("--lookahead-model", type=Path, default=LOOKAHEAD_WEIGHTS,
+                        help="weights (.npz) for the 'lookahead' policy")
     parser.add_argument("--stochastic", action="store_true",
                         help="sample from the learned policy instead of acting greedily")
     parser.add_argument("--eval-mode", default="auto",
@@ -403,6 +413,8 @@ def main() -> None:
                         help="also render the analysis page into figures/")
     args = parser.parse_args()
 
+    POLICY_FACTORIES["lookahead"] = (
+        lambda space, seed: LookaheadPolicy.load(args.lookahead_model))
     if "agent" in args.policies and args.model is None:
         parser.error("--policies agent requires --model")
     if args.model is not None and "agent" not in args.policies:

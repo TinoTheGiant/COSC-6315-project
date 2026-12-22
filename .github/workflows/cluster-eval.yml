@@ -11,7 +11,7 @@ on:
         description: "Train agent run id whose model to evaluate (blank = baselines only)"
         default: ""
       policies:
-        description: "Policies to run, in order (agent needs model_run_id; crdb = CockroachDB rebalancing on, ADR-0021)"
+        description: "Policies to run, in order (agent needs model_run_id; crdb = CockroachDB rebalancing on, ADR-0021; aware = cost-aware lease rule; lookahead = look-ahead agent, weights in the repository)"
         default: "agent static follow lion"
       windows:
         description: "Decision windows per episode (training used 200)"

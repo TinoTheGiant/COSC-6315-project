@@ -927,3 +927,63 @@ Per-seed rows: `results/recorded/cost-aware.csv`. Policies: `aware0.25`,
 
 `--mask-splits` was added to `scripts/train.py` for the splitting ablation. No
 agent has been trained with it yet.
+
+## An agent that learns from look-ahead beats the rule (22 December 2026)
+
+The question left by the entry above was whether learning adds anything to a
+rule that knows the price of movement.
+
+**DQN started from the rule: no.** Setting `prior_horizon` in the agent config gives the DQN the
+priced-follow rule as its starting point. It scored 1.452 on validation before
+training and between about 1.58 and 1.81 at later evaluations, over 300,000
+steps. The best checkpoint was the untrained one.
+
+**Look-ahead: yes.** `fragalloc.agent.lookahead` measures, in the simulator,
+what each action saves over the next windows if the priced-follow rule plays
+the rest, and fits a network to those savings. It scores each action from that
+action's own features. The policy is the mean of three networks, with a margin
+that a copy or a split must clear. The future is read for training labels only.
+
+How it was chosen, validation seeds only (1000 to 1015, w = 0.30, volatility 4;
+the cost-aware rule scores 1.414 there):
+
+| Round | Labelled states | Look-ahead | Best margin | Cost |
+|---|---|---|---|---|
+| A, training seeds 0-63 | 34,947 | 6 windows | 0.2 | 1.381 |
+| B, training seeds 0-63 | 11,841 | 10 windows | 0.3 | 1.385 |
+| C, B plus states from B's agent | 22,266 | 10 windows | 0.5 | 1.368 |
+| D, C plus training seeds 10000-19999 | 46,892 | 10 windows | 0.5 | 1.362 |
+
+The rule was given the same margin, over horizons 1 to 8, and did not improve.
+Agent D was fixed before any run on the test seeds.
+
+Test, seeds 4000 to 4031, run once. Cost, with latency in ms and GB moved:
+
+| Volatility | Look-ahead agent | Cost-aware rule | Follow traffic | DQN agents, mean of four |
+|---|---|---|---|---|
+| 4 | **1.375** (128.6, 89) | 1.447 (138.3, 0) | 1.755 (153.2, 882) | 1.811 (169.4, 190) |
+| 2 | **1.384** (129.7, 104) | 1.417 (135.7, 0) | 1.535 (131.9, 882) | 1.800 (168.4, 193) |
+| 1 | 1.386 (130.5, 79) | 1.423 (136.4, 0) | **1.336** (116.7, 608) | 1.799 (168.6, 201) |
+| 0.5 | 1.386 (131.0, 52) | 1.423 (136.5, 0) | **1.270** (114.9, 306) | 1.784 (167.7, 175) |
+
+At volatility 4 the agent costs 0.072 less than the rule (95% bootstrap [0.057,
+0.088]) and is 9.7 ms faster ([8.2, 11.3]), lower on 32 of 32 seeds on both.
+At 2, 1 and 0.5 its cost is lower on 28, 27 and 25 of 32.
+
+What it does and does not show:
+
+- Learning adds to the rule here, by about 5% of cost. It is a modest gain.
+- The comparison with DQN changes three things at once: the training signal,
+  the network's inputs and the use of the cost model. It does not isolate one.
+- It does not adapt to slow drift. Follow traffic wins at volatility 1 and 0.5,
+  where the agent, trained at 4 only, moves too little.
+- It never split a shard in any of the 128 test episodes. With hindsight a
+  split was the single best action in 8% to 10% of labelled states, so splits
+  have some value, but no policy here has learned to collect it.
+- Simulator only. The cluster runs are prepared (`aware` and `lookahead` in
+  `cluster_episode.py`) and have not been made.
+- The published weights came from time-limited data collection, so
+  `scripts/train_lookahead.py` repeats the method, not the exact weights.
+
+Per-seed rows: `results/recorded/lookahead-test.csv`. Weights:
+`results/recorded/lookahead-v4.npz`.
