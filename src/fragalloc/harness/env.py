@@ -37,7 +37,7 @@ import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
-from fragalloc.actions import GuardedActionSpace
+from fragalloc.actions import ActionKind, GuardedActionSpace
 from fragalloc.catalog import FragmentCatalog
 from fragalloc.config import FragAllocConfig
 from fragalloc.harness.cluster import converge_replication
@@ -189,6 +189,12 @@ class ClusterFragAllocEnv(gym.Env):
         out = self.executor.step(self.catalog, action)
         self.space.tick()
         if out.outcome == REJECTED:
+            # The reasons seen concern the range, not the target region, so
+            # every lease move of the shard waits.
+            a = self.space.decode(action)
+            for region in range(self.space.n_regions) if a.kind is ActionKind.MOVE_LEASE else ():
+                self.space.close(before, self.space.encode(a.kind, a.fragment, region),
+                                 self.refusal_wait)
             self.space.close(before, action, self.refusal_wait)
         self.catalog = out.catalog
         self.churn = np.roll(self.churn, 1)

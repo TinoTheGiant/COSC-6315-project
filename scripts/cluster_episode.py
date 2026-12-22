@@ -118,6 +118,8 @@ def main() -> int:
     ap.add_argument("--volatility", type=float, default=None)
     ap.add_argument("--refusal-wait", type=int, default=0,
                     help="windows for which a refused action is not tried again (0: no memory)")
+    ap.add_argument("--wake-tries", type=int, default=0,
+                    help="retries of a lease move refused for want of Raft leadership")
     ap.add_argument("--port", type=int, default=26257)
     ap.add_argument("--out", default="results/cluster_episode.csv")
     args = ap.parse_args()
@@ -136,7 +138,8 @@ def main() -> int:
     stores = resolve_stores(sql, cfg.topology.region_names)
     env = ClusterFragAllocEnv(cfg, sql, stores, port_connector(args.port),
                               n_transactions=args.transactions, concurrency=args.concurrency,
-                              refusal_wait=args.refusal_wait)
+                              refusal_wait=args.refusal_wait,
+                              executor_kwargs={"wake_tries": args.wake_tries})
     choose = chooser(args.policy, env, args.model, args.seed)
 
     t0 = time.monotonic()
@@ -195,6 +198,7 @@ def main() -> int:
         w.writerows(rows)
     summary = {
         "policy": args.policy, "refusal_wait": args.refusal_wait,
+        "wake_tries": args.wake_tries,
         "volatility": cfg.workload.volatility, "seed": args.seed, "steps": len(rows),
         "mean_latency_ms": statistics.fmean(r["mean_ms"] for r in rows),
         "gb_moved_total": sum(r["gb_moved"] for r in rows),
@@ -205,6 +209,7 @@ def main() -> int:
         "mean_imbalance": statistics.fmean(r["imbalance"] for r in rows),
         "suspect_steps": sum(r["suspect"] for r in rows),
         "refused_steps": sum(r["outcome"] == "rejected" for r in rows),
+        "woken_steps": sum("waking" in str(r["detail"]) for r in rows),
         "divergent_steps": sum(r["divergences"] > 0 for r in rows),
     }
     # The project's objective at w = 0.30 (scripts/score_objective.cost), on

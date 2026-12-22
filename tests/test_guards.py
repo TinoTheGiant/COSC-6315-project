@@ -49,6 +49,8 @@ def test_the_cluster_does_not_retry_a_refused_lease_move_until_the_wait_is_over(
     cluster.refuse_next = "refusing to transfer lease"
     _, _, _, _, info = env.step(a)
     assert info["outcome"] == "rejected" and not info["action_mask"][a]
+    shard = [env.space.encode(ActionKind.MOVE_LEASE, 0, r) for r in range(CFG.n_regions)]
+    assert not info["action_mask"][shard].any()        # the range is stuck, not the target
     _, _, _, _, info = env.step(a)                     # a policy that ignores the mask
     assert info["outcome"] == "no-op" and not info["statements"]
 
@@ -97,3 +99,15 @@ def test_a_gateway_commit_costs_one_round_from_the_origin():
     none = evaluate(sim.catalog, w, sim.generator, sim.topology,
                     replace(CFG.cost, two_phase_commit=False)).mean_txn_latency_ms
     assert none < cost["gateway"] < cost["best_participant"]
+
+
+def test_a_lease_move_refused_for_raft_leadership_is_retried_after_waking_the_range():
+    env, cluster = make_env()
+    env.executor.wake_tries, env.executor.sleep = 1, lambda s: None
+    env.reset(seed=2000)
+    a = lease_for(env.space, env.catalog, 0)
+    cluster.refuse_next = "refusing to transfer lease: local replica not raft leader"
+    _, _, _, _, info = env.step(a)
+    assert info["outcome"] == "applied"
+    assert env.catalog.primary[0] == env.space.decode(a).region
+    assert any(s.startswith("UPDATE") for s in cluster.statements)

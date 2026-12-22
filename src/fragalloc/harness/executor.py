@@ -52,6 +52,9 @@ APPLIED = "applied"
 REJECTED = "rejected"
 NO_OP = "no-op"
 
+#: CockroachDB's reason when a range's lease and Raft leadership are apart.
+NOT_LEADER = "local replica not raft leader"
+
 
 @dataclass(frozen=True)
 class StepOutcome:
@@ -78,7 +81,7 @@ class Executor:
                  cfg: FragAllocConfig, *, settle_tries: int = 15,
                  settle_wait_s: float = 1.0,
                  sleep: Callable[[float], None] = time.sleep,
-                 lease_source: str = "builtin") -> None:
+                 lease_source: str = "builtin", wake_tries: int = 0) -> None:
         if len(stores.region_names) != cfg.n_regions:
             raise ValueError("store map and config disagree on the region count")
         self.sql, self.stores, self.layout, self.cfg = sql, stores, layout, cfg
@@ -86,6 +89,9 @@ class Executor:
         self.rtt = build_topology(cfg.topology, cfg.catalog.dataset_bytes).rtt
         self.settle_tries, self.settle_wait_s, self.sleep = settle_tries, settle_wait_s, sleep
         self.lease_source = lease_source
+        #: Times a lease move refused for want of Raft leadership is retried
+        #: after :meth:`_wake`. 0 records the refusal, as the paper's runs did.
+        self.wake_tries = int(wake_tries)
 
     # ------------------------------------------------------------ planning
 
@@ -145,6 +151,19 @@ class Executor:
             return False, text.splitlines()[-1][:200] if text else repr(exc)
         return True, "ok"
 
+    def _wake(self, cell: int) -> None:
+        """A few spaced writes to one shard, changing nothing.
+
+        CockroachDB moves a range's Raft leadership to its leaseholder only
+        while the leader is ticking and sees the leaseholder caught up on the
+        log. Under the workload the far leaseholder is behind; between windows
+        the range may be asleep. Light writes give it a chance to do both.
+        """
+        for _ in range(6):
+            self.sql.query(f"UPDATE {self.layout.table} SET v = v "
+                           f"WHERE k = {self.layout.cell_key(cell)}")
+            self.sleep(0.6)
+
     def step(self, intent: FragmentCatalog, index: int) -> StepOutcome:
         """Plan, execute, read back and compare. Raises if the cluster is gone."""
         t0 = time.monotonic()
@@ -165,6 +184,13 @@ class Executor:
             for stmt in statements:
                 sent.append(stmt)
                 ok, msg = self._run(stmt)
+                for n in range(self.wake_tries):
+                    if ok or NOT_LEADER not in msg:
+                        break
+                    self._wake(int(intent.boundaries[action.fragment]))
+                    ok, msg = self._run(stmt)
+                    if ok:
+                        detail = f"ok after waking the range {n + 1} times"
                 if not ok:
                     outcome, detail = REJECTED, msg
                     break
