@@ -42,6 +42,9 @@ RESULTS = Path(__file__).resolve().parent.parent / "results"
 #: Look-ahead agents stored in the repository.
 LOOKAHEAD_WEIGHTS = {"lookahead": RESULTS / "recorded" / "lookahead-v4.npz",
                      "adaptive": RESULTS / "recorded" / "lookahead-adaptive.npz"}
+#: The cost-aware rule at the horizon chosen on validation seeds for volatility
+#: 4 and for volatility 1 (docs/results-log.md).
+AWARE_HORIZON = {"aware": 0.25, "aware32": 32}
 #: The four published DQN learner seeds, so one job can run them all.
 PUBLISHED_AGENTS = {f"dqn{i}": f"archive/{run}/*/best_model.zip" for i, run in
                     enumerate((43674067630, 44223156822, 44223258603, 44223466130), 1)}
@@ -79,13 +82,13 @@ def chooser(name: str, env: ClusterFragAllocEnv, model_path: str | None, seed: i
         return lambda obs: lion.act(SimpleNamespace(
             catalog=env.catalog, generator=env.generator,
             last=SimpleNamespace(window=env._window)))
-    if name == "aware":
-        # The rule at the horizon chosen on validation seeds (docs/results-log.md).
-        aware = CostAwarePolicy(space, horizon=0.25)
+    if name in AWARE_HORIZON:
+        aware = CostAwarePolicy(space, horizon=AWARE_HORIZON[name])
         return lambda obs: aware.act(simulator_view(env))
-    if name in LOOKAHEAD_WEIGHTS:
+    if name.removesuffix("-nosplit") in LOOKAHEAD_WEIGHTS:
         from fragalloc.agent.lookahead import LookaheadPolicy
-        ahead = LookaheadPolicy.load(LOOKAHEAD_WEIGHTS[name])
+        ahead = LookaheadPolicy.load(LOOKAHEAD_WEIGHTS[name.removesuffix("-nosplit")],
+                                     allow_split=not name.endswith("-nosplit"))
         return lambda obs: ahead.act(simulator_view(env))
     if name in PUBLISHED_AGENTS:
         name, model_path = "agent", str(next(RESULTS.glob(PUBLISHED_AGENTS[name])))
@@ -104,8 +107,8 @@ def chooser(name: str, env: ClusterFragAllocEnv, model_path: str | None, seed: i
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--policy", choices=("static", "random", "follow", "lion", "crdb", "aware",
-                                         *LOOKAHEAD_WEIGHTS, *PUBLISHED_AGENTS, "agent"),
+    ap.add_argument("--policy", choices=("static", "random", "follow", "lion", "crdb", *AWARE_HORIZON,
+                                         "adaptive-nosplit", *LOOKAHEAD_WEIGHTS, *PUBLISHED_AGENTS, "agent"),
                     default="static")
     ap.add_argument("--model", default=None)
     ap.add_argument("--seed", type=int, default=2000, help="workload seed (held-out range)")

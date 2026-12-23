@@ -133,6 +133,6 @@ def test_the_published_agents_load_by_name_on_the_cluster():
 
     env, _ = make_env()
     obs, _ = env.reset(seed=2000)
-    for name in cluster_episode.PUBLISHED_AGENTS:
+    for name in (*cluster_episode.PUBLISHED_AGENTS, "adaptive", "adaptive-nosplit", "aware32"):
         action = cluster_episode.chooser(name, env, None, 2000)(obs)
         assert env.action_masks()[action]
