@@ -1074,3 +1074,39 @@ Seeds 5000 to 5031 have not been used. They are run once and reported either way
 4. Published DQN agents at every volatility, for the paper's own comparison.
 
 Intervals: 95% bootstrap over workload seeds of the paired difference.
+
+## The adaptive agent's test: one agent for slow and fast drift, and splitting pays when drift is slow (22 December 2026)
+
+Seeds 5000 to 5031, run once, as planned above. Mean cost, w = 0.30:
+
+| Volatility | Adaptive agent | Same, splits blocked | Best tuned rule | Follow | Volatility-4 agent | DQN, mean of 4 |
+|---|---|---|---|---|---|---|
+| 0.5 | 1.142 | 1.210 | 1.183 (`aware16s`) | 1.296 | 1.394 | 1.791 |
+| 1 | 1.202 | 1.264 | 1.317 (`aware32`) | 1.357 | 1.396 | 1.803 |
+| 2 | 1.350 | 1.379 | 1.416 (`aware2`) | 1.542 | 1.389 | 1.798 |
+| 4 | 1.395 | 1.399 | 1.443 (`aware0.25`) | 1.761 | 1.389 | 1.812 |
+
+- **Against the rule tuned for each volatility:** -0.040 [-0.057, -0.026],
+  -0.114 [-0.133, -0.096], -0.066 [-0.079, -0.052], -0.048 [-0.065, -0.032];
+  lower on 25, 32, 30 and 27 of 32 seeds. The agent is not told the volatility.
+- **Splitting:** allowing splits lowers cost by 0.068 [0.048, 0.089] (5.6%) at
+  volatility 0.5, 0.061 [0.044, 0.079] at 1 and 0.028 [0.013, 0.045] at 2, and
+  by 0.004 at 4, where the agent hardly splits. It ends with 15.2, 10.6, 7.9
+  and 6.2 shards.
+- **At volatility 4** it is level with the agent trained there (+0.005
+  [-0.008, 0.020]), so covering slow drift cost nothing measurable.
+
+One thing changed at a time, volatility 4 (adaptive / `aware0.25` / follow):
+
+| Change | Cost | Agent minus rule |
+|---|---|---|
+| Commit from the gateway | 1.328 / 1.373 / 1.681 | -0.045 [-0.058, -0.032] |
+| Copies take three windows | 1.400 / 1.443 / 1.950 | -0.043 [-0.058, -0.029] |
+| Migration weight 0.1 | 1.371 / 1.439 / 1.671 | -0.068 [-0.082, -0.054] |
+| Migration weight 1.0 | 1.399 / 1.443 / 2.074 | -0.044 [-0.058, -0.030] |
+
+Limits: simulator only; one training run of the method (six networks, two
+rounds), so there is no interval over training seeds; the margin was chosen on
+seeds 1000 to 1015; the rule's horizon was tuned at each volatility but not at
+each migration weight in the test (0.25 was best of 0.25, 1 and 2 at both
+weights on tuning seeds). Per-seed rows: `results/recorded/adaptive-test.csv`.
