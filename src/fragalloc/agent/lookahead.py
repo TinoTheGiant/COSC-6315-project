@@ -200,10 +200,16 @@ class LookaheadPolicy:
     split. Without it the policy takes the largest of about a hundred noisy
     predictions and moves data for savings that are not there. It is chosen on
     validation seeds and saved with the weights.
+
+    ``margin_per_shift`` adds to it in proportion to how far demand has moved
+    over the last eight windows (:func:`_shift`, 0 to 1), so an agent with lags
+    asks for more before it moves data when demand is less steady.
     """
 
     def __init__(self, networks: list[dict[str, np.ndarray]], margin: float,
-                 allow_split: bool = True, lags: tuple[int, ...] = ()) -> None:
+                 allow_split: bool = True, lags: tuple[int, ...] = (),
+                 margin_per_shift: float = 0.0) -> None:
+        self.margin_per_shift = float(margin_per_shift)
         self.networks, self.margin, self.allow_split = networks, float(margin), allow_split
         self.lags = tuple(int(k) for k in lags)
         self._features: ActionFeatures | None = None
@@ -217,10 +223,13 @@ class LookaheadPolicy:
             nets = [{k: z[f"{i}.{k}"] for k in ("mean", "std", "w0", "b0", "w1", "b1", "w2", "b2")}
                     for i in range(n)]
             return cls(nets, float(z["margin"]) if margin is None else margin, allow_split,
-                       lags=tuple(z["lags"]) if "lags" in z else ())
+                       lags=tuple(z["lags"]) if "lags" in z else (),
+                       margin_per_shift=float(z["margin_per_shift"])
+                       if "margin_per_shift" in z and margin is None else 0.0)
 
     def save(self, path: str | Path) -> None:
         np.savez_compressed(path, n_networks=len(self.networks), margin=self.margin,
+                            margin_per_shift=self.margin_per_shift,
                             lags=np.array(self.lags, int),
                             **{f"{i}.{k}": v for i, net in enumerate(self.networks)
                                for k, v in net.items()})
@@ -241,7 +250,10 @@ class LookaheadPolicy:
     def choose(self, space, actions: np.ndarray, savings: np.ndarray, rows: np.ndarray) -> int:
         q = self.scores(savings, rows) - TIE * (actions != space.noop_index)
         kinds = np.array([space.decode(int(a)).kind for a in actions])
-        q = q - self.margin * np.isin(kinds, (ActionKind.MOVE_REPLICA_TO, ActionKind.SPLIT))
+        margin = self.margin
+        if self.margin_per_shift:           # the row ends with one shift per lag after the first
+            margin += self.margin_per_shift * float(rows[0, self.lags[1:].index(8) - len(self.lags) + 1])
+        q = q - margin * np.isin(kinds, (ActionKind.MOVE_REPLICA_TO, ActionKind.SPLIT))
         if not self.allow_split:
             q = np.where(kinds == ActionKind.SPLIT, -np.inf, q)
         return int(actions[q.argmax()])

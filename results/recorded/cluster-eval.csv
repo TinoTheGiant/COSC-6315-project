@@ -14,6 +14,9 @@
 # refused: lease moves the database refused ("target may need a Raft snapshot").
 # p95_ms: mean over the episode's 200 steps of each step's p95 request latency, from the archived
 # step CSVs (results/archive/<run>/.../episode_<policy>.csv, column p95_ms).
+# Policies aware (cost-aware lease rule), lookahead (look-ahead agent, volatility 4) and their same-job static control
+# (static_ctl2): Actions runs 51146354318 (2000), 51146360851 (2001), 51146366927 (2002), 51146372612 (2003), commit 70226d4,
+# 22 December 2026. sim_ms from scripts/stress_test.py, same seeds.
 seed,policy,cluster_ms,gb_moved,imbalance,cost_w030,sim_ms,refused,p95_ms
 2000,follow,167.23,771.6,1.024,1.890,148.14,0,522.49
 2000,agent_n1,192.79,127.5,0.801,2.027,161.82,0,614.22
@@ -47,3 +50,15 @@ seed,policy,cluster_ms,gb_moved,imbalance,cost_w030,sim_ms,refused,p95_ms
 2001,static_ctl,235.36,0.0,0.414,2.395,,0,785.5
 2002,static_ctl,212.28,0.0,0.441,2.167,,0,615.0
 2003,static_ctl,225.13,0.0,0.373,2.289,,0,694.9
+2000,aware,172.70,0.0,0.679,1.795,129.59,63,550.14
+2000,lookahead,165.92,70.3,0.692,1.739,117.99,58,535.36
+2000,static_ctl2,212.40,0.0,0.416,2.166,182.44,0,671.77
+2001,aware,169.63,0.0,0.637,1.760,133.97,46,612.30
+2001,lookahead,168.21,150.9,0.629,1.768,127.79,54,596.96
+2001,static_ctl2,234.14,0.0,0.414,2.383,200.73,0,780.50
+2002,aware,168.27,0.0,0.687,1.751,127.51,76,542.37
+2002,lookahead,141.86,89.5,0.709,1.503,124.38,7,478.92
+2002,static_ctl2,211.26,0.0,0.441,2.157,191.29,0,608.97
+2003,aware,202.13,0.0,0.631,2.084,139.19,126,660.49
+2003,lookahead,212.37,59.3,0.869,2.220,129.01,119,727.10
+2003,static_ctl2,225.99,0.0,0.373,2.297,199.69,0,697.57

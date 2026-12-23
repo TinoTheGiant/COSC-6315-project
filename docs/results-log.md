@@ -1023,3 +1023,54 @@ What it does and does not show:
 
 Per-seed rows: `results/recorded/no-split-test.csv`. The models (20 MB) are
 kept outside the repository.
+
+## The look-ahead agent and the cost-aware rule on CockroachDB (22 December 2026)
+
+Workload seeds 2000 to 2003, 200 windows each, volatility 4, w = 0.30, all three
+policies in the same job. Actions runs 51146354318, 51146360851, 51146366927
+and 51146372612. No step was suspect or divergent.
+
+| Policy | Latency | Data moved | Cost | Refused actions |
+|---|---|---|---|---|
+| Look-ahead agent (volatility 4) | 172.1 ms | 92.5 GB | 1.807 | 58 / 54 / 7 / 119 |
+| Cost-aware rule | 178.2 ms | 0 GB | 1.848 | 63 / 46 / 76 / 126 |
+| Static | 220.9 ms | 0 GB | 2.251 | 0 |
+
+- Both cost less than static on all four seeds. Against each other they split
+  the seeds two to two, so the simulator's 32 of 32 does not carry over.
+- Follow traffic, from the November jobs, averages 1.910 and is best of all on
+  seed 2003 (1.949 against 2.084 and 2.220). It ran in other jobs.
+- **Refusals.** 549 of the 1,600 actions chosen by these two policies, every
+  one a lease move with "local replica not raft leader". They come from one to
+  four shards per episode, 14 in all. Nine of the 14 never had another lease
+  move accepted before the episode ended, and two more were accepted briefly
+  and then refused again.
+- Source of the refusal: v25.3.0 `replica_range_lease.go` lets only a
+  leaseholder that is also the Raft leader move its lease, and retries for
+  about 6 s. `replica_raft.go` moves leadership to the leaseholder only once it
+  has caught up on the log. Why it stays behind here was not measured.
+- Two remedies to be tested on tuning seeds 1000 and 1001: `-wait` closes all
+  lease moves of a refused shard for eight windows; `-wake` also sends light
+  writes to the shard and retries.
+
+## Plan for the adaptive agent's test, written before it was run (22 December 2026)
+
+The adaptive agent (`results/recorded/lookahead-adaptive.npz`) is fixed: six
+networks from two rounds of 16,000 states each, volatility drawn from 0.4 to 5
+and the migration weight from 0.1 to 1.5, look-ahead 24 windows. The gain it
+requires before it copies or splits is 0.7 times the share of demand that moved
+in the last eight windows (0.5, 0.7 and 0.9 tried on seeds 1000 to 1015).
+Seeds 5000 to 5031 have not been used. They are run once and reported either way.
+
+1. Adaptive agent against the rule that did best on the tuning seeds at each
+   volatility: `aware16s` at 0.5 (the only one that splits), `aware32` at 1,
+   `aware2` at 2, `aware0.25` at 4. The rule is told which volatility it faces;
+   the agent is not. This favours the rule.
+2. Adaptive agent against itself with splits blocked, at volatility 0.5 and 1:
+   does splitting pay?
+3. At volatility 4, with one thing changed at a time (commit from the gateway,
+   copies that take three windows, migration weight 0.1 and 1.0): adaptive agent
+   against `aware0.25` and follow traffic.
+4. Published DQN agents at every volatility, for the paper's own comparison.
+
+Intervals: 95% bootstrap over workload seeds of the paired difference.
