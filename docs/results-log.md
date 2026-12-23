@@ -1239,3 +1239,22 @@ adaptive-dqn_mean: -0.508 [-0.579,-0.440] lower on 8/8
 - Leader fortification is off, chosen after the refusals at the default setting,
   where the earlier look-ahead agent and the rule could not be separated.
 - Cluster latency is 8 to 22% above the simulator's, same policy and seeds.
+
+## No further training round: the room it could use was not shown to be learnable (23 December 2026)
+
+`scripts/improvement_room.py`, 768 states from seeds 1000 to 1015 at four
+volatilities. Up to four of the agent's best-rated actions, its best copy, its
+best split and doing nothing were each followed by 23 windows played by the
+agent itself.
+
+- With hindsight, the best listed action saves 0.18, 0.22, 0.50 and 0.56 more
+  than the agent's choice over 24 windows (volatility 0.5, 1, 2, 4). This is an
+  upper bound: it knows the future demand.
+- To see how much of it could be learned, a linear correction to the agent's
+  scores was fitted on twelve seeds and tested on the other four, in turn. Over five
+  variants the gain was between -0.006 and 0.058, and every interval over seeds
+  includes zero. It was positive at volatility 0.5 and negative at 2 and 4.
+- By the rule set beforehand, no further round is trained. The check is small
+  and linear, so it does not show that such a round could not help. It stays in
+  the paper as future work.
+- The reported agent is final: `results/recorded/lookahead-adaptive.npz`.
