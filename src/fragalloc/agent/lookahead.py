@@ -7,7 +7,9 @@ simulator those differences can be measured instead of bootstrapped. For a
 state, try every applicable action, follow a fixed rule for the remaining
 windows of a short look-ahead, and record how much cost each action saved
 against doing nothing (:func:`lookahead_savings`). A network is then fitted to
-those savings. This is one round of approximate policy iteration with rollouts.
+those savings. Repeated with the fitted policy visiting the states, this is the
+AggreVaTe scheme (Ross and Bagnell, 2014): the rule that plays the look-ahead
+stays fixed, so it is not policy iteration.
 
 One small network scores every action. It sees features of that action
 (:class:`ActionFeatures`), so what it learns about one shard and region applies

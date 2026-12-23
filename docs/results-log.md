@@ -1145,3 +1145,20 @@ job with its own static control. Volatility 4: static, follow, `aware`,
 `adaptive`, `adaptive-nosplit`. Questions: does the adaptive agent beat the tuned
 rule on the database, and does splitting pay there at volatility 1? Reported
 either way, with paired bootstrap intervals over the eight workload seeds.
+
+## Correction to the description of the look-ahead method, and one further round (23 December 2026)
+
+Earlier drafts called the method approximate policy iteration. It is not: the
+look-ahead is always played by the fixed priced-follow rule, and only the states
+come from the learned policy. That is AggreVaTe (Ross and Bagnell, 2014). No
+number changes. The step it leaves out, letting the learned policy play the
+look-ahead, is the improvement step of expert iteration (Anthony et al., 2017).
+
+Plan, written before it was run. First measure whether there is room: on states
+from tuning workloads, relabel the few actions the agent rates highest with the
+agent itself playing the look-ahead, and see how much its own choice loses to
+the best of them. A label costs about 60 times more than with the rule, hence
+the short list. Train a further round only if the room is worth having. Judge it
+on seeds 1000 to 1015, and test it on seeds not used before. The agent already
+tested on seeds 5000 to 5031 stays the reported one unless that test favors the
+new one.

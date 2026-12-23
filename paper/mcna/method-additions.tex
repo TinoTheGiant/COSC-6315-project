@@ -24,8 +24,12 @@ being estimated by a Deep Q-Network. For a given state, we try every applicable
 action, let a simple priced version of follow traffic choose the actions in the
 next 24 windows, and record how much cost each action saved against doing
 nothing. A network is then fitted to those savings, and the fitted policy
-visits the states for the next round. This is approximate policy iteration with
-rollouts~\cite{dimitrakakis2008rollout}.
+visits the states for the next round, whose labels are added to the earlier
+ones. This is the AggreVaTe scheme of Ross and Bagnell~\cite{ross2014aggrevate},
+with the priced rule as the expert and every applicable action tried. The rule
+that plays the look-ahead stays fixed. Expert
+iteration~\cite{anthony2017thinking} goes further and lets the learned policy
+strengthen the look-ahead after each round.
 
 One small network scores every action from 121 features of that action: the
 demand on the shard and its neighbors, the placement, the distance to the
