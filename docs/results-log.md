@@ -1191,3 +1191,51 @@ Seeds 6000 to 6031, run once, as planned above. Mean cost, w = 0.30
   0.056 to 0.064 at 1, 0.028 to 0.032 at 2 and 0.002 to 0.010 at 4.
 - The 0.7 margin was chosen with the first training and reused, not re-tuned.
 - Simulator only.
+
+## The wider cluster comparison: the adaptive agent beats every rule on all eight seeds (23 December 2026)
+
+Run as planned above; `results/recorded/cluster-wide.csv` (112 episodes, the run
+id in each row). No refused, suspect or divergent step in any of them.
+
+```
+vol 1.0 static control spread max 0.0
+                  mean_latency_ms  gb_moved_total  lease_changes_total  mean_imbalance  cost_w030  n
+policy                                                                                              
+adaptive                  116.611         409.482              120.750           0.704      1.298  8
+adaptive-nosplit          126.713         521.338               94.125           0.785      1.424  8
+aware32                   133.668         555.146               90.250           0.814      1.501  8
+follow                    129.901         599.707               86.375           0.799      1.469  8
+static                    223.575           0.000                0.000           0.367      2.272  8
+adaptive-adaptive-nosplit: -0.126 [-0.169,-0.079] lower on 7/8
+adaptive-aware32: -0.203 [-0.263,-0.142] lower on 8/8
+adaptive-follow: -0.171 [-0.236,-0.107] lower on 8/8
+adaptive-static: -0.975 [-1.026,-0.903] lower on 8/8
+
+vol 4.0 static control spread max 0.0301
+          mean_latency_ms  gb_moved_total  lease_changes_total  mean_imbalance  cost_w030  n
+policy                                                                                      
+adaptive          149.122         162.012              172.125           0.834      1.599  8
+aware             160.762           0.000              157.125           0.683      1.676  8
+dqn1              195.117         156.240              121.375           0.856      2.060  8
+dqn2              194.485         195.996              121.750           1.037      2.078  8
+dqn3              204.632         258.545              166.250           0.890      2.174  8
+dqn4              198.098         275.332               98.500           0.924      2.115  8
+follow            174.507         891.709              110.000           0.924      1.971  8
+static            223.860           0.000                0.000           0.429      2.282  8
+adaptive-aware: -0.077 [-0.108,-0.048] lower on 8/8
+adaptive-dqn1: -0.461 [-0.553,-0.369] lower on 8/8
+adaptive-dqn2: -0.479 [-0.561,-0.400] lower on 8/8
+adaptive-dqn3: -0.575 [-0.648,-0.515] lower on 8/8
+adaptive-dqn4: -0.516 [-0.568,-0.466] lower on 8/8
+adaptive-follow: -0.372 [-0.428,-0.319] lower on 8/8
+adaptive-static: -0.683 [-0.753,-0.608] lower on 8/8
+adaptive-dqn_mean: -0.508 [-0.579,-0.440] lower on 8/8
+```
+
+- Both questions are answered yes: the agent beats the tuned rule at both
+  volatilities, and splitting pays at volatility 1 (seven of eight seeds).
+- At volatility 1 the simulator-tuned `aware32` is worse than follow here, though
+  it was better in the simulator, so follow is the rule to compare against.
+- Leader fortification is off, chosen after the refusals at the default setting,
+  where the earlier look-ahead agent and the rule could not be separated.
+- Cluster latency is 8 to 22% above the simulator's, same policy and seeds.

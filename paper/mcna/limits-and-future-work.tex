@@ -1,0 +1,41 @@
+% DRAFT, 23 December 2026, for the MCNA version. Replaces "Threats to validity" (Section IV)
+% and "Future work" (Section V) of the November paper.
+\subsection{Threats to validity}
+
+All cluster nodes share one host, and the latency between regions is injected
+with \texttt{netem} without jitter or loss. The cluster runs show that the order
+of the policies carries over to a real database. They do not show the size of
+the gain in a deployment across real regions. Measured latency is 8 to 22\%
+above the simulator's for the same policy and seeds.
+
+The main cluster comparison runs with leader fortification off, a setting we
+chose after seeing refused moves at the default. At the default the look-ahead
+agent and the cost-aware rule could not be separated on four seeds.
+
+The cluster comparison covers eight workload seeds, two volatilities and one of
+the three trainings of the look-ahead agent. The other two were tested in the
+simulator only. The Deep Q-Network agents were trained at volatility 4 and ran
+on the cluster only there.
+
+The cost-aware rule was tuned in the simulator. At volatility 1 it does worse
+on the cluster than plain follow traffic, so a rule tuned on the database might
+do better than the one we report.
+
+Lease moves are free in the objective, and the look-ahead agent makes more of
+them than the rule. The simulator finishes a copy within one window and commits
+from the best placed participant. Section~\ref{sec:sensitivity} changes these
+assumptions one at a time at volatility 4, and the order holds. Combinations of
+changes were not tested. The workload is synthetic throughout.
+
+\subsection{Future work}
+
+Four steps follow from these limits. The first is a deployment across real
+regions, with jitter, loss and a recorded workload in place of a synthetic one.
+The second is to charge for lease moves in the objective, so that an agent
+learns to avoid moving a lease back and forth. The third is to let the policy
+learn from the database itself: the look-ahead needs a simulator, and what the
+simulator leaves out, such as a refused move, the agent never sees in training.
+The fourth is to strengthen the training. Expert
+iteration~\cite{anthony2017thinking} would let the learned policy play the
+look-ahead, and training could draw more often on the conditions where the
+agent gains least over the rule.

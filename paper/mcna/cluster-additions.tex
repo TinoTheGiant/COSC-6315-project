@@ -1,0 +1,62 @@
+% DRAFT, 23 December 2026, for the MCNA version. Goes into Section IV, after the simulator results.
+% Numbers: results/recorded/cluster-wide.csv, results/recorded/cluster-eval.csv, results/recorded/repeat-trainings-test.csv.
+\subsection{Do the results hold on CockroachDB?}\label{sec:cluster-wide}
+
+\begin{table}[t]
+\caption{Policies on CockroachDB, means of eight workload seeds (5000 to 5007),
+$w=0.30$. The rule is the one tuned in the simulator for each volatility.}
+\label{tab:cluster-wide}
+\centering
+\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lrrr}
+\toprule
+Policy & Latency (ms) & Data (GB) & Cost \\
+\midrule
+\multicolumn{4}{l}{\emph{Volatility 1}} \\
+Look-ahead agent     & 116.6 & 409 & \textbf{1.298} \\
+\quad splits blocked & 126.7 & 521 & 1.424 \\
+Follow traffic       & 129.9 & 600 & 1.469 \\
+Cost-aware rule      & 133.7 & 555 & 1.501 \\
+Static hash          & 223.6 & 0   & 2.272 \\
+\midrule
+\multicolumn{4}{l}{\emph{Volatility 4}} \\
+Look-ahead agent     & 149.1 & 162 & \textbf{1.599} \\
+Cost-aware rule      & 160.8 & 0   & 1.676 \\
+Follow traffic       & 174.5 & 892 & 1.971 \\
+DQN, mean of four    & 198.1 & 222 & 2.107 \\
+Static hash          & 223.9 & 0   & 2.282 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+We ran the policies unchanged on the cluster, for eight workload seeds at each
+of two volatilities. Table~\ref{tab:cluster-wide} gives the result. The
+look-ahead agent has the lower cost on all eight seeds against every rule. At
+volatility 4 its cost is 0.077 below the cost-aware rule (95\% interval over
+workload seeds [0.048, 0.108]), and at volatility 1 it is 0.171 below follow
+traffic, the better of the two rules there ([0.107, 0.236]). Splitting also
+pays on the database when demand moves slowly: with splits blocked the agent
+costs 0.126 more at volatility 1 ([0.079, 0.169]), and more on seven of the
+eight seeds. The four Deep Q-Network agents have a higher mean cost than follow
+traffic, as they do in the simulator.
+
+These runs use one setting that differs from the database's default. In version
+25.3, CockroachDB ties a lease to its shard's Raft leader, and under our
+injected latency it refused 549 of the 1{,}600 actions chosen by an earlier
+look-ahead agent and the cost-aware rule on four other seeds at volatility 4.
+There the two could not be separated: their costs were 1.807 and 1.848, and
+each was lower on two seeds. We therefore turned leader fortification off for
+every policy, after which no move was refused. Where that setting cannot be
+changed, a check outside the policy that leaves a refused shard alone for eight
+windows cut refusals from 69 to 24 and from 84 to 31 on two tuning seeds.
+
+\subsection{Does the result depend on one training run?}
+
+We trained the look-ahead agent twice more from scratch, with new states,
+workloads and network seeds and the same settings, and ran all three on 32
+further seeds (6000 to 6031) in the simulator. Every training beats the tuned
+rule at every volatility, by 0.034 to 0.104, and no interval includes zero. The
+three differ from one another by at most 0.025. Splitting lowers the cost in
+all three, by 0.069 to 0.074 at volatility 0.5 and by 0.056 to 0.064 at
+volatility 1.
