@@ -1258,3 +1258,15 @@ agent itself.
   and linear, so it does not show that such a round could not help. It stays in
   the paper as future work.
 - The reported agent is final: `results/recorded/lookahead-adaptive.npz`.
+
+## Plan for the default-setting comparison, written before it was run (23 December 2026)
+
+The wider comparison turned leader fortification off. This repeats it with every
+CockroachDB lease setting at its default, on the same seeds (5000 to 5007, none
+used for tuning) and with the same frozen policies: static, follow, the tuned
+rule and the adaptive agent, at volatility 4 and 1. Each moving policy runs
+twice: unchanged, and with the check that leaves a refused shard alone for eight
+windows (`-wait`, chosen earlier on seeds 1000 and 1001). The check is applied to
+every moving policy alike. Main comparison: with the check, agent against each
+rule, paired over the eight seeds. Reported whatever the outcome, beside the
+results with fortification off.
