@@ -1162,3 +1162,12 @@ the short list. Train a further round only if the room is worth having. Judge it
 on seeds 1000 to 1015, and test it on seeds not used before. The agent already
 tested on seeds 5000 to 5031 stays the reported one unless that test favors the
 new one.
+
+## Plan for the repeat trainings, written before they were tested (23 December 2026)
+
+The adaptive agent was trained twice more from scratch with new seeds for the
+workloads, states and networks (`rep2`, `rep3`): same recipe, same 0.7 margin
+per unit of demand shift, nothing re-tuned. All three trainings, each also with
+splits blocked, and the rule tuned for each volatility then play seeds 6000 to
+6031, which nothing has used, at volatility 0.5, 1, 2 and 4. Every training is
+reported, whatever the outcome.
