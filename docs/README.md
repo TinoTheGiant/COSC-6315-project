@@ -4,6 +4,9 @@ Start here depending on what you need.
 
 | If you want to | Read |
 |----------------|------|
+| Know what the project is for and what it will not do | [PRODUCT.md](PRODUCT.md) |
+| Know the rules a code change or figure should keep | [DESIGN.md](DESIGN.md) |
+| Know the threats, their controls and the open gaps | [SECURITY.md](SECURITY.md) |
 | Understand the research problem formally | [mdp-specification.md](mdp-specification.md) |
 | Understand how the code is put together | [architecture.md](architecture.md) |
 | Understand the real-cluster half | [harness-architecture.md](harness-architecture.md) |
