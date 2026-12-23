@@ -1082,7 +1082,7 @@ Seeds 5000 to 5031, run once, as planned above. Mean cost, w = 0.30:
 | Volatility | Adaptive agent | Same, splits blocked | Best tuned rule | Follow | Volatility-4 agent | DQN, mean of 4 |
 |---|---|---|---|---|---|---|
 | 0.5 | 1.142 | 1.210 | 1.183 (`aware16s`) | 1.296 | 1.394 | 1.791 |
-| 1 | 1.202 | 1.264 | 1.317 (`aware32`) | 1.357 | 1.396 | 1.803 |
+| 1 | 1.202 | 1.264 | 1.317 (`aware32`) | 1.357 | 1.396 | 1.802 |
 | 2 | 1.350 | 1.379 | 1.416 (`aware2`) | 1.542 | 1.389 | 1.798 |
 | 4 | 1.395 | 1.399 | 1.443 (`aware0.25`) | 1.761 | 1.389 | 1.812 |
 
@@ -1104,6 +1104,10 @@ One thing changed at a time, volatility 4 (adaptive / `aware0.25` / follow):
 | Copies take three windows | 1.400 / 1.443 / 1.950 | -0.043 [-0.058, -0.029] |
 | Migration weight 0.1 | 1.371 / 1.439 / 1.671 | -0.068 [-0.082, -0.054] |
 | Migration weight 1.0 | 1.399 / 1.443 / 2.074 | -0.044 [-0.058, -0.030] |
+
+**A price on lease moves.** The agent makes 12 to 28 more lease moves per episode
+than the tuned rule. At volatility 4 it stays ahead unless each extra move costs
+more than 51 ms on the mean latency of one window (57 to 82 ms at the others).
 
 Limits: simulator only; one training run of the method (six networks, two
 rounds), so there is no interval over training seeds; the margin was chosen on
