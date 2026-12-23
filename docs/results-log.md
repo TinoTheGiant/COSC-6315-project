@@ -1114,3 +1114,34 @@ rounds), so there is no interval over training seeds; the margin was chosen on
 seeds 1000 to 1015; the rule's horizon was tuned at each volatility but not at
 each migration weight in the test (0.25 was best of 0.25, 1 and 2 at both
 weights on tuning seeds). Per-seed rows: `results/recorded/adaptive-test.csv`.
+
+## Why CockroachDB refused lease moves, and the setting that prevents it (22 December 2026)
+
+Tuning seeds 1000 and 1001, volatility 4, cost-aware rule, 200 windows.
+
+| Setting | Handling of a refusal | Refused (1000 / 1001) | Latency | Cost |
+|---|---|---|---|---|
+| Default | none | 69 / 84 | 153.9 / 179.0 ms | 1.618 / 1.851 |
+| Default | shard skipped for 8 windows | 24 / 31 | 148.0 / 172.3 ms | 1.555 / 1.784 |
+| Default | skipped, and retried after light writes | 10 / 27 | 141.6 / 175.6 ms | 1.495 / 1.816 |
+| `kv.raft.leader_fortification.fraction_enabled = 0` | none | - / 0 | - / 154.4 ms | - / 1.607 |
+| `kv.lease.expiration_leases_only.enabled = true` | none | - / 0 | - / 154.0 ms | - / 1.603 |
+
+Actions runs 51200759946, 51200773248, 51232376851, 51232396402.
+
+- With leader leases off (either setting) nothing was refused, on the one seed
+  tried, and the rule ran 25 ms faster on it. The refusals therefore come with
+  CockroachDB v25.3's leader leases under this latency, not with lease moves as
+  such. Why leadership fails to follow the lease was not established.
+- Repeatability: four episodes with no refusals and the same actions gave
+  153.92 to 154.37 ms, so one episode's noise is well under 1 ms here.
+- Results at the default setting stand as measured, and are reported as such.
+
+## Plan for the wider cluster comparison, written before it was run (22 December 2026)
+
+Leader fortification off for every policy. Seeds 5000 to 5007, 200 windows, every
+job with its own static control. Volatility 4: static, follow, `aware`,
+`adaptive`; and static, `dqn1` to `dqn4`. Volatility 1: static, follow, `aware32`,
+`adaptive`, `adaptive-nosplit`. Questions: does the adaptive agent beat the tuned
+rule on the database, and does splitting pay there at volatility 1? Reported
+either way, with paired bootstrap intervals over the eight workload seeds.
