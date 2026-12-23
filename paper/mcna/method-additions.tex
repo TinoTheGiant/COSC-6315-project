@@ -1,0 +1,40 @@
+% DRAFT, 22 December 2026, for the MCNA version. Goes into Section III.
+\subsection{A rule that knows the price of movement}\label{sec:rule}
+
+Follow traffic ignores what a move costs, whereas the agent is trained on that
+cost. A comparison between the two therefore cannot tell whether the agent
+learned something or was only told the price. We add a baseline that is told
+the price and learns nothing. Each window, the \emph{cost-aware rule} scores
+every relocation with the cost model, on the demand of the window just
+finished. It multiplies the saving per window by a horizon $h$, the number of
+windows the saving is assumed to last, subtracts the movement charge of
+Eq.~(\ref{eq:objective}), and issues the best relocation if the result is
+positive. A variant may also split a shard and relocate one half. We chose $h$
+and the variant separately for each volatility on validation seeds, so the rule
+is told how fast the workload changes. The selected values are 16 windows with
+splitting at volatility 0.5, and 32, 2 and 0.25 windows without splitting at
+volatilities 1, 2 and 4. At $h=0.25$ the rule moves almost no data: it only
+changes which of a shard's three replicas is the primary.
+
+\subsection{Learning from look-ahead}\label{sec:lookahead}
+
+The differences between good actions are a few hundredths of a cost unit per
+window. In the simulator these differences can be measured directly instead of
+being estimated by a Deep Q-Network. For a given state, we try every applicable
+action, let a simple priced version of follow traffic choose the actions in the
+next 24 windows, and record how much cost each action saved against doing
+nothing. A network is then fitted to those savings, and the fitted policy
+visits the states for the next round. This is approximate policy iteration with
+rollouts~\cite{dimitrakakis2008rollout}.
+
+One small network scores every action from 121 features of that action: the
+demand on the shard and its neighbors, the placement, the distance to the
+target region, what the move would have saved at each of five earlier windows,
+its movement charge, the migration weight, and how far demand has shifted.
+What it learns about one shard and region therefore applies to all of them. The
+agent is never told the volatility. We trained it on 32{,}000 states, with
+volatility drawn between 0.4 and 5 and the migration weight between 0.1 and
+1.5. It averages six networks, and it copies or splits a shard only when the
+predicted saving exceeds a margin that grows with the recent shift in demand.
+Future windows are read when the training labels are made and never when the
+agent acts.
