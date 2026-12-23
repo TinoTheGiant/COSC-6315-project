@@ -1171,3 +1171,23 @@ per unit of demand shift, nothing re-tuned. All three trainings, each also with
 splits blocked, and the rule tuned for each volatility then play seeds 6000 to
 6031, which nothing has used, at volatility 0.5, 1, 2 and 4. Every training is
 reported, whatever the outcome.
+
+## Three trainings of the adaptive agent give the same result (23 December 2026)
+
+Seeds 6000 to 6031, run once, as planned above. Mean cost, w = 0.30
+(`results/recorded/repeat-trainings-test.csv`; `rep1` is the reported agent):
+
+| Volatility | rep1 | rep2 | rep3 | Splits blocked (same order) | Tuned rule | Follow |
+|---|---|---|---|---|---|---|
+| 0.5 | 1.135 | 1.139 | 1.135 | 1.206 / 1.212 / 1.204 | 1.172 | 1.313 |
+| 1 | 1.200 | 1.199 | 1.204 | 1.264 / 1.263 / 1.260 | 1.303 | 1.379 |
+| 2 | 1.347 | 1.338 | 1.322 | 1.375 / 1.370 / 1.353 | 1.415 | 1.557 |
+| 4 | 1.382 | 1.375 | 1.392 | 1.385 / 1.385 / 1.393 | 1.447 | 1.778 |
+
+- Every training beats the tuned rule at every volatility, and no interval over
+  workload seeds includes zero. The trainings differ by at most 0.025, less than
+  the smallest gain over the rule (0.034).
+- Splitting lowers cost in every training by 0.069 to 0.074 at volatility 0.5,
+  0.056 to 0.064 at 1, 0.028 to 0.032 at 2 and 0.002 to 0.010 at 4.
+- The 0.7 margin was chosen with the first training and reused, not re-tuned.
+- Simulator only.
