@@ -1321,3 +1321,29 @@ Mean cost, CockroachDB's own lease settings:
 - The check lowers the agent's cost by 0.154 [0.031, 0.294] there.
 - One episode (rule, unchanged, volatility 4, seed 5002) stopped while the harness
   placed the starting shards ("already has a VOTER_FULL") and is rerun alone.
+
+## The retrained agent's setting, fixed before its test (24 December 2026)
+
+`results/recorded/lookahead-both.npz`: the networks of training rounds 3 and 4, margin 0,
+`margin_per_shift` 0.35. Six settings were tried. The one chosen has the lowest sum of
+the validation-week cost and the mean synthetic cost over the four volatilities (seeds
+1000 to 1015), the two workloads weighted equally:
+
+| margin, per shift | page views, 8 validation weeks | synthetic 0.5 / 1 / 2 / 4 |
+|---|---|---|
+| 0, 0 | 1.178 | 1.128 / 1.251 / 1.471 / 1.525 |
+| 0.05, 0 | 1.200 | 1.132 / 1.233 / 1.462 / 1.482 |
+| 0.1, 0 | 1.216 | 1.130 / 1.218 / 1.446 / 1.477 |
+| **0, 0.35** | **1.215** | **1.133 / 1.214 / 1.407 / 1.402** |
+| 0, 0.7 | 1.246 | 1.133 / 1.205 / 1.350 / 1.369 |
+| 0, 1.0 | 1.286 | 1.156 / 1.209 / 1.327 / 1.361 |
+
+On the same weeks the tuned splitting rule (horizon 8) costs 1.217 and the agent before
+retraining 1.429. So retraining closes the gap to the rule and is not expected to open
+a clear lead, and it costs something on synthetic workloads that change quickly.
+
+The one test, 32 later weeks: static, follow, lion, `aware8s`, `aware8`, the agent
+before retraining and the retrained agent, each agent also with splits blocked. The
+main comparison is the retrained agent against `aware8s`. Then the two agents and the
+tuned rules on synthetic seeds 8000 to 8031 at four volatilities. Nothing is changed
+after this.
