@@ -116,3 +116,28 @@ def test_all_nodes_join_the_same_cluster(compose) -> None:
         for svc in compose["services"].values()
     }
     assert len(joins) == 1
+
+
+def test_unstable_network_is_opt_in(tmp_path) -> None:
+    """Jitter and loss reach every node when asked for and are absent by default."""
+    env = dict(os.environ, PYTHONPATH=str(REPO / "src"))
+    texts = []
+    for extra in ([], ["--jitter", "10", "--loss", "0.1"]):
+        out = tmp_path / "compose.yml"
+        subprocess.run([sys.executable, str(REPO / "scripts" / "gen_cluster.py"), "-o", str(out), *extra],
+                       cwd=REPO, check=True, env=env)
+        texts.append(out.read_text())
+    assert "JITTER" not in texts[0] and "LOSS" not in texts[0]
+    assert texts[1].count('NETEM_JITTER_PCT: "10"') == texts[1].count('NETEM_LOSS_PCT: "0.1"') == 6
+
+
+def test_shape_builds_the_netem_arguments() -> None:
+    body = (REPO / "docker" / "entrypoint.sh").read_text()
+    fn = body[body.index("shape() {"):body.index("\n}\n") + 3]
+
+    def shape(**env) -> str:
+        return subprocess.run(["sh", "-c", fn + 'shape 50'], env=dict(os.environ, **env),
+                              check=True, capture_output=True, text=True).stdout
+    assert shape() == "delay 50ms"
+    assert shape(NETEM_JITTER_PCT="10", NETEM_LOSS_PCT="0.1") == \
+        "delay 50ms 5.000ms distribution normal loss 0.1% rate 1000mbit"

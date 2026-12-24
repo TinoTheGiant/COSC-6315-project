@@ -1585,3 +1585,37 @@ weight and each action's charge are inputs. What was tested so far is only volat
   the weight is 0.30 whatever it is charged, the tuned rule, follow traffic, static hash.
 - Questions: does the agent beat the rule tuned for that weight, and does it cost less
   when told the true weight than when told 0.30?
+
+## Plan for the repeat trainings, written before they were run (24 December 2026)
+
+The page-view agent (`lookahead-both.npz`) has been trained once. It is trained twice more
+from scratch, each with its own synthetic states and its own page-view states:
+
+- Repeat 2: the synthetic states of synthetic run 3 (32,000), first played by the agent
+  trained on them. Repeat 3: 32,000 new synthetic states (seeds 411 to 424) and the agent
+  trained on them. Each then has four rounds of 8,000 page-view states (seeds 721 to 724 and
+  731 to 734).
+- Nothing is chosen again. Both take the published setting: the networks of rounds 3 and
+  4, margin 0, margin per shift 0.35. The network initializations are the same three
+  seeds in every training, so the repeats differ in their data.
+- Simulator: page-view test sets 1 and 2, and synthetic seeds 9200 to 9231 at each
+  volatility, against the tuned rule and the published agent.
+- CockroachDB, default settings with the refusal check: the eight page-view periods of
+  `wikipedia-hours-test8.npz` and seeds 9000 to 9007 at volatility 4. Every job runs both
+  repeats, the published agent again and the tuned rule, so the comparison is within the
+  job and the published agent's second run shows the run-to-run noise.
+- All results are reported, whichever way they fall.
+
+## Plan for the unstable network, written before it was run (24 December 2026)
+
+The injected delays so far are constant. netem now also takes jitter and loss. Levels from
+Gaia (Mraz et al., arXiv 2605.30156), who use jitter of 10% of the mean latency and report
+that cloud providers keep loss below 0.1%, with 1 to 2% on poor links:
+
+- Ordinary: jitter 10% of each one-way delay, normally distributed, loss 0.1% each way.
+- Poor: the same jitter, loss 1% each way.
+- Eight page-view periods of `wikipedia-hours-test2-8.npz`, default settings with the
+  refusal check: the published agent, the tuned rule, follow traffic and static hash. The
+  stable-network runs of the first two on the same periods exist. No policy is retrained
+  or retuned.
+- Main comparison: the agent against the rule at each level.

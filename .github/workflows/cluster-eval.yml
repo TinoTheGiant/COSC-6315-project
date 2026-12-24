@@ -45,6 +45,12 @@ on:
       extra_setting:
         description: "One more cluster setting for every policy, e.g. kv.raft.leader_fortification.fraction_enabled = 0.0"
         default: ""
+      jitter:
+        description: "Standard deviation of each injected delay, in percent of it"
+        default: "0"
+      loss:
+        description: "Packets lost each way between regions, in percent"
+        default: "0"
       regions:
         description: "Regions (must match the simulator)"
         default: "6"
@@ -95,10 +101,11 @@ jobs:
 
       - name: Generate the cluster from the simulator's RTT matrix
         run: |
-          PYTHONPATH=src python scripts/gen_cluster.py --regions "${{ inputs.regions }}"
+          PYTHONPATH=src python scripts/gen_cluster.py --regions "${{ inputs.regions }}" \
+            --jitter "${{ inputs.jitter }}" --loss "${{ inputs.loss }}"
           echo "### Generated topology" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
-          grep -E "container_name|NETEM_RULES" docker/docker-compose.yml >> "$GITHUB_STEP_SUMMARY"
+          grep -E "container_name|NETEM_" docker/docker-compose.yml >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Bring the cluster up
@@ -154,7 +161,7 @@ jobs:
           print(f"{'pair':<36}{'expected':>10}{'measured':>10}")
           for j in range(1, len(names)):
               ip = f"172.28.0.{11+j}"
-              out = subprocess.run(["docker","exec",src,"ping","-c","5","-q",ip],
+              out = subprocess.run(["docker","exec",src,"ping","-c","20","-i","0.2","-q",ip],
                                    capture_output=True, text=True, timeout=60).stdout
               avg = float(out.split("=")[-1].split("/")[1])
               exp = DEFAULT_RTT_MS[0][j]

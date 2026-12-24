@@ -33,7 +33,7 @@ def node_ip(i: int) -> str:
     return f"{BASE_IP}{FIRST_OCTET + i}"
 
 
-def build(n_regions: int, cache: str, sql_mem: str) -> str:
+def build(n_regions: int, cache: str, sql_mem: str, jitter: float = 0, loss: float = 0) -> str:
     cfg = FragAllocConfig()
     names = list(cfg.topology.region_names)[:n_regions]
     if len(names) < n_regions:
@@ -63,6 +63,8 @@ def build(n_regions: int, cache: str, sql_mem: str) -> str:
             "    cap_add: [NET_ADMIN]",
             "    environment:",
             f'      NETEM_RULES: "{rules}"',
+            *([f'      NETEM_JITTER_PCT: "{jitter:g}"'] if jitter else []),
+            *([f'      NETEM_LOSS_PCT: "{loss:g}"'] if loss else []),
             "    command: >",
             "      start --insecure",
             f"      --advertise-addr={node_ip(i)}:{SQL_PORT}",
@@ -104,10 +106,13 @@ def main() -> None:
                     help="must match the simulator's region count (ADR-0009 parity)")
     ap.add_argument("--cache", default="128MiB")
     ap.add_argument("--max-sql-memory", default="256MiB")
+    ap.add_argument("--jitter", type=float, default=0,
+                    help="standard deviation of each delay, in percent of it")
+    ap.add_argument("--loss", type=float, default=0, help="packets lost each way, in percent")
     ap.add_argument("-o", "--out", default="docker/docker-compose.yml")
     args = ap.parse_args()
 
-    text = build(args.regions, args.cache, args.max_sql_memory)
+    text = build(args.regions, args.cache, args.max_sql_memory, args.jitter, args.loss)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8")
