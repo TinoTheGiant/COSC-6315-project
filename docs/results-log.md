@@ -1619,3 +1619,60 @@ that cloud providers keep loss below 0.1%, with 1 to 2% on poor links:
   stable-network runs of the first two on the same periods exist. No policy is retrained
   or retuned.
 - Main comparison: the agent against the rule at each level.
+
+## Scope of the last round of work (24 December 2026)
+
+Goal: close the gaps the MCNA paper states about itself, on free infrastructure, by 5
+January, within six pages and with `lookahead-both.npz` as the paper's agent. In scope:
+the migration weight, repeat trainings on CockroachDB, jitter and packet loss, the price of
+a lease move, the transaction mix. Each item goes round the same loop: write the
+question and the test down, get the baseline, choose on tuning data only, confirm, test
+once, log it whichever way it falls, then check it against this list before the next.
+Out of scope: new agent designs, rented regions, a change of the main agent for a small gain.
+
+## What a lease move costs on CockroachDB (24 December 2026)
+
+`scripts/lease_move_cost.py`, on 45 recorded cluster episodes (15 of the 16 runs behind
+`cluster-combined.csv`; the artifact of the other could not be downloaded). Each was replayed
+in the simulator with the same actions (correlation of measured and simulated window
+latency 0.920). Unexplained latency of windows that start with a lease move, minus that of
+windows without any action, by episode:
+
+- Synthetic: +0.6 ms [-2.8, 3.9]. Page views: +4.4 ms [2.4, 6.3].
+- A replica copy adds -0.1 [-4.4, 3.6] and +3.5 [0.6, 6.6]; a refused action on page views
+  +12.3 [5.2, 20.3], on 119 windows.
+
+This is already inside every latency measured on the database. The simulator leaves it
+out. Charging 6.3 ms, the upper end, for each move changes the agent's lead over the tuned
+rule from -0.0167 to -0.0143 on page views (first test), and from -0.0435, -0.0810 and
+-0.0046 to -0.0382, -0.0730 and -0.0027 at volatility 0.5, 1 and 2. At volatility 4 the
+page-view agent makes fewer moves than the rule. Break-even on page views: 43 ms per extra
+move in the simulator, 96 and 177 ms in the two CockroachDB sets.
+
+Limits: windows are compared within an episode, not at random, and a window's
+latency is its mean, so a pause of a few requests shows only in proportion.
+
+## Plan for the transaction mix, written before it was run (24 December 2026)
+
+No public trace was found that has transactions, writes and client regions together; Gaia
+(arXiv 2605.30156) likewise says production mixes still need study. The page-view episodes
+therefore keep a modeled mix (20% transactions of three cells, 80% reads), and the test is
+whether the result depends on it. Mixes, as reads / transactions: 0.99 / 0.05 (close to
+Wikipedia itself), 0.5 / 0.2 (update heavy), 0.8 / 0.5 and 0.5 / 0.5 (transaction heavy).
+
+- The rule is tuned again for each mix on the 16 tuning episodes, over horizons 1, 2, 4,
+  8, 16 and 32 with and without splits. The agents are not told and not retrained.
+- Test on `wikipedia-hours-test2.npz`: published agent, tuned rule, follow, static.
+
+## Plan for the last hill climb, written before it was run (24 December 2026)
+
+The score loop (`scripts/hill_climb.py`) started from the synthetic agent. It is run
+once more, from the paper's agent, with the two repeat trainings as other weights it may
+take. It chooses on seeds 20100 to 20115, confirms on 1000 to 1015, and refuses any change
+that raises cost, loses more than one point of accuracy, or raises cost on the page-view
+tuning episodes. It ends when every single step is refused.
+
+A winner is tested once on seeds 9300 to 9331. All recorded page-view periods have been
+used, so there it can only be checked on used ones, and the log must say so. The paper's agent
+stays unless the gain is at least 1% on both workloads (Tino's decision of 24 December
+to keep it, and the scope above).

@@ -91,6 +91,7 @@ def main() -> None:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--weights", nargs="*", default=[], help="trainings to choose from")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--reference", default=str(REFERENCE), help="agent to start from and score against")
     ap.add_argument("--trace", default=None, help="recorded workload that cost must not rise on")
     ap.add_argument("--rounds", type=int, default=60, help="most rounds in this call")
     ap.add_argument("--seed", type=int, default=0, help="order in which steps are tried")
@@ -121,8 +122,8 @@ def main() -> None:
         if state_file.exists():
             state = json.loads(state_file.read_text())
         else:
-            first = start(str(REFERENCE))
-            state = {"reference": first, "best": first, "weights": [str(REFERENCE)],
+            first = start(a.reference)
+            state = {"reference": first, "best": first, "weights": [a.reference],
                      "tried": [], "round": 0}
         state["weights"] += [w for w in a.weights if w not in state["weights"]]
         sizes = {w: len(build({"weights": w}).networks) for w in state["weights"]}

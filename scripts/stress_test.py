@@ -40,6 +40,10 @@ from fragalloc.policies import CostAwarePolicy  # noqa: E402
 from fragalloc.simulator import ClusterSimulator, SlowCopySimulator  # noqa: E402
 
 
+#: Workload fields set for a whole run (--read-fraction, --txn-fraction).
+MIX: dict[str, float] = {}
+
+
 def build(scenario: str, volatility: float, weight: float):
     cfg = FragAllocConfig()
     copies, trace = 0, ""
@@ -54,7 +58,7 @@ def build(scenario: str, volatility: float, weight: float):
     elif scenario not in ("base", "gateway"):
         raise SystemExit(f"unknown scenario {scenario}")
     cfg = cfg.evolve(
-        workload=replace(cfg.workload, volatility=volatility, trace=trace),
+        workload=replace(cfg.workload, volatility=volatility, trace=trace, **MIX),
         cost=replace(cfg.cost, read_consistency="primary_only",
                      commit="gateway" if scenario == "gateway" else "best_participant"),
         reward=replace(cfg.reward, w_migration=weight))
@@ -134,9 +138,13 @@ def main() -> None:
     ap.add_argument("--seed-start", type=int, default=1000)
     ap.add_argument("--volatility", type=float, default=4.0)
     ap.add_argument("--w-migration", type=float, default=0.30)
+    ap.add_argument("--read-fraction", type=float, help="reads among single-key operations (0.8)")
+    ap.add_argument("--txn-fraction", type=float, help="multi-key transactions among all (0.2)")
     ap.add_argument("--workers", type=int, default=mp.cpu_count())
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
+    # Set before the workers start, so they inherit it.
+    MIX.update({k: v for k in ("read_fraction", "txn_fraction") if (v := getattr(a, k)) is not None})
     jobs = [(c, p, s, a.volatility, a.w_migration) for c in a.scenarios for p in a.policies
             for s in range(a.seed_start, a.seed_start + a.seeds)]
     with mp.Pool(a.workers) as pool:
