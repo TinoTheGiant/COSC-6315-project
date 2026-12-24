@@ -1494,3 +1494,37 @@ It counts as better than the page-view agent only if both hold, by 95% paired in
 If both hold it goes to CockroachDB, eight of these periods, beside the page-view agent and
 the rule. Nothing is changed after this. The validation gain (0.025 on synthetic) is
 expected to shrink, because it was the best of eighteen.
+
+## The combined agent's test: better than the page-view agent on both workloads (24 December 2026)
+
+`results/recorded/combined-test.csv`, simulator, run once as planned. Mean cost:
+
+| | combined | splits blocked | page-view agent | adaptive agent | tuned rule | follow |
+|---|---|---|---|---|---|---|
+| Page views, 31 new periods | **1.169** | 1.223 | 1.175 | 1.349 | 1.181 | 1.311 |
+| Volatility 0.5 | **1.129** | 1.201 | 1.138 | 1.154 | 1.200 | 1.303 |
+| Volatility 1 | **1.210** | 1.260 | 1.222 | 1.224 | 1.315 | 1.365 |
+| Volatility 2 | 1.397 | 1.424 | 1.419 | **1.362** | 1.411 | 1.543 |
+| Volatility 4 | 1.389 | 1.400 | 1.425 | **1.367** | 1.431 | 1.741 |
+
+- **Against the page-view agent both conditions hold.** Synthetic: -0.020 [-0.026, -0.014],
+  lower on 27 of 32 seeds and at every volatility. Page views: -0.006 [-0.012, -0.0005].
+- **Against the tuned rule:** -0.013 [-0.020, -0.005] on page views, -0.071 [-0.087, -0.054]
+  at volatility 0.5, -0.105 [-0.128, -0.081] at 1 and -0.042 [-0.063, -0.021] at 4. At 2 the
+  interval includes zero (-0.013 [-0.034, 0.006]).
+- **The lead on fast demand is only partly won back.** The adaptive agent, trained on
+  synthetic demand alone, is still better at volatility 2 (by 0.036) and 4 (by 0.022).
+- **Splitting pays on every workload:** 0.055 on page views and 0.072, 0.050, 0.027 and
+  0.011 at volatility 0.5, 1, 2 and 4, every interval above zero.
+
+The periods lie between weeks the page-view agent was tested on, so they are new data but
+not a new workload.
+
+**Plan for CockroachDB, written before it was run.** As the page-view runs of 24 December:
+default lease settings, refused actions held back for eight windows. The combined agent, the
+page-view agent and the rule on (a) every fourth new period
+(`wikipedia-hours-test2-8.npz`, episodes 0 to 7, rule `aware8s`) and (b) synthetic
+volatility 4, seeds 9000 to 9007 (rule `aware`), where the page-view agent was weakest. In the
+simulator the gap to the page-view agent on these eight periods is 0.005, so (a) can show
+that the agent carries over and beats the rule, not that it beats the page-view agent.
+All results are reported.

@@ -5,7 +5,7 @@ The same policies as the simulator's evaluation, on CockroachDB: static
 traffic-following heuristic, unchanged), lion (the Lion-style co-location
 rebalancer, unchanged), crdb (never acts, with CockroachDB's own lease and
 replica rebalancing switched back on: what the database does by itself,
-ADR-0021), aware (the cost-aware lease rule), lookahead, adaptive or both (look-ahead
+ADR-0021), aware (the cost-aware lease rule), lookahead, adaptive, both or combined (look-ahead
 agents), dqn1 to dqn4 (the published learner seeds), or agent (a saved model, loaded with
 the simulator's own spaces and selection rule). One row per step: the action,
 the executor's outcome, measured latency, data moved, imbalance, reward, and
@@ -42,7 +42,8 @@ RESULTS = Path(__file__).resolve().parent.parent / "results"
 #: Look-ahead agents stored in the repository.
 LOOKAHEAD_WEIGHTS = {"lookahead": RESULTS / "recorded" / "lookahead-v4.npz",
                      "adaptive": RESULTS / "recorded" / "lookahead-adaptive.npz",
-                     "both": RESULTS / "recorded" / "lookahead-both.npz"}
+                     "both": RESULTS / "recorded" / "lookahead-both.npz",
+                     "combined": RESULTS / "recorded" / "lookahead-combined.npz"}
 #: The cost-aware rule at the horizon chosen on validation seeds for volatility
 #: 4, for volatility 1 and for the recorded page views (docs/results-log.md).
 AWARE_HORIZON = {"aware": 0.25, "aware32": 32, "aware8s": 8}   # s: may split
@@ -110,7 +111,8 @@ def chooser(name: str, env: ClusterFragAllocEnv, model_path: str | None, seed: i
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--policy", choices=("static", "random", "follow", "lion", "crdb", *AWARE_HORIZON,
-                                         "adaptive-nosplit", "both-nosplit", *LOOKAHEAD_WEIGHTS, *PUBLISHED_AGENTS, "agent"),
+                                         "adaptive-nosplit", "both-nosplit", "combined-nosplit",
+                                         *LOOKAHEAD_WEIGHTS, *PUBLISHED_AGENTS, "agent"),
                     default="static")
     ap.add_argument("--model", default=None)
     ap.add_argument("--seed", type=int, default=2000, help="workload seed (held-out range)")

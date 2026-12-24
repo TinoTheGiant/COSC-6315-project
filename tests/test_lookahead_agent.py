@@ -133,6 +133,18 @@ def test_the_published_agents_load_by_name_on_the_cluster():
 
     env, _ = make_env()
     obs, _ = env.reset(seed=2000)
-    for name in (*cluster_episode.PUBLISHED_AGENTS, "adaptive", "adaptive-nosplit", "aware32"):
+    for name in (*cluster_episode.PUBLISHED_AGENTS, "adaptive", "adaptive-nosplit", "aware32",
+                 "both", "combined", "combined-nosplit"):
         action = cluster_episode.chooser(name, env, None, 2000)(obs)
         assert env.action_masks()[action]
+
+
+def test_a_network_without_forecast_inputs_scores_the_same_in_a_combined_agent():
+    from combine_agents import widen
+
+    policy = LookaheadPolicy.load(WEIGHTS.parent / "lookahead-both.npz")
+    rows = np.random.default_rng(0).normal(size=(7, 121)).astype(np.float32)
+    wide = np.concatenate([rows[:, :110], np.full((7, 3), 5.0, np.float32), rows[:, 110:]], 1)
+    before = policy.scores(np.zeros(7, np.float32), rows)
+    policy.networks = [widen(n) for n in policy.networks]
+    np.testing.assert_allclose(policy.scores(np.zeros(7, np.float32), wide), before, rtol=1e-5)
