@@ -1458,3 +1458,39 @@ refused actions held back for eight windows, as planned above.
   agent before retraining. Latency is 13 to 21% above the simulator.
 - The follow episode on period 6 failed while the harness placed the starting shards
   (a lease did not settle) and was run again alone (run 51514297273); the rerun is in the table.
+
+## Combining the climbed agent with the page-view agent: choice and plan (24 December 2026)
+
+The page-view agent (`lookahead-both.npz`) only ties with the tuned rule on fast synthetic
+workloads. Can it keep its page-view result and win back that lead? Eighteen settings were
+tried with `scripts/combine_agents.py`, on the eight validation periods and synthetic seeds
+1000 to 1015 (`results/recorded/combine-choices.csv`), and compared by the sum of the two
+mean costs, the rule already used for `lookahead-both.npz`:
+
+| networks | margin per shift | page views | synthetic 0.5 / 1 / 2 / 4 | sum |
+|---|---|---|---|---|
+| page-view agent alone | 0.35 | 1.215 | 1.133 / 1.214 / 1.407 / 1.402 | 2.503 |
+| with the climbed agent | 0.35 | 1.303 | 1.103 / 1.179 / 1.357 / 1.363 | 2.554 |
+| six new ones alone | 0.35 | 1.213 | 1.128 / 1.234 / 1.385 / 1.405 | 2.501 |
+| **page-view agent with the six new ones** | **0.35** | **1.213** | **1.109 / 1.198 / 1.372 / 1.378** | **2.477** |
+
+- Voting with the climbed agent trades one workload for the other: better on synthetic
+  demand, worse on page views.
+- So six networks with the forecast inputs were trained on both workloads (28,000
+  synthetic states and 22,000 from the page-view training periods, March to August 2024).
+  Voting with the page-view agent's networks they are level with it on page views and
+  better at every volatility.
+
+**Plan, written before the test.** `results/recorded/lookahead-combined.npz` (the bold row)
+is run once with `scripts/test_combined.py`, against the page-view agent, the adaptive
+agent, the tuned rule and follow traffic, on: 31 periods between the earlier test periods
+(`wikipedia-hours-test2.npz`, October 2024 to December 2026, never run), and synthetic
+seeds 9000 to 9031 at volatility 0.5, 1, 2 and 4.
+
+It counts as better than the page-view agent only if both hold, by 95% paired intervals:
+1. mean synthetic cost is lower, the whole interval below zero;
+2. on page views the interval's upper end is below +0.01.
+
+If both hold it goes to CockroachDB, eight of these periods, beside the page-view agent and
+the rule. Nothing is changed after this. The validation gain (0.025 on synthetic) is
+expected to shrink, because it was the best of eighteen.
