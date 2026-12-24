@@ -72,7 +72,7 @@ after use.
 reach port 26257 can sign in as `root`. A GitHub runner is short-lived and this
 matters little there. On a laptop using campus or cafe Wi-Fi it does matter.
 `gen_cluster.py` therefore publishes each port to the local machine only, as
-`127.0.0.1:26257:26257`. A cluster started before 24 December 2026 keeps its
+`127.0.0.1:26257:26257`. A cluster started from an older Compose file keeps its
 open ports until it is recreated with `scripts/cluster.sh down` and then `up`.
 Every program on the same machine can still sign in as `root`. On Linux, Docker
 Engine versions before 28.0.0 can also let the local network reach ports
