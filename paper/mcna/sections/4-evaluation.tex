@@ -146,7 +146,7 @@ Retrained agent      & \textbf{1.176} & 107.0 & 55  & \textbf{1.318} \\
 \quad splits blocked & 1.229 & 111.8 & 56  & 1.453 \\
 Cost-aware rule, tuned & 1.192 & 108.8 & 73  & 1.369 \\
 \quad without splits & 1.264 & 115.2 & 89  & -- \\
-Follow traffic       & 1.317 & 116.8 & 346 & 1.55? \\
+Follow traffic       & 1.317 & 116.8 & 346 & 1.565 \\
 Agent before retraining & 1.360 & 127.1 & 46  & 1.629 \\
 Lion-style           & 1.591 & 145.6 & 28  & -- \\
 Static hash          & 1.640 & 161.9 & 0   & 1.823 \\
@@ -180,7 +180,8 @@ the agent trained on synthetic demand alone.
 \textbf{The order holds on CockroachDB.} We replayed every fourth test period on the
 cluster with its default lease settings (Table~\ref{tab:views} and the right panel of
 Fig.~\ref{fig:seeds}). The retrained agent costs 0.051 less than the tuned rule
-([0.015, 0.085]) and is lower on seven of the eight periods. Its lead is wider than in
+([0.015, 0.085]) and is lower on seven of the eight periods. Against follow
+traffic it costs 0.247 less ([0.176, 0.312]) and is lower on all eight. Its lead is wider than in
 the simulator, where it is 0.034 on the same eight. With splits blocked it costs 0.135
 more ([0.069, 0.196]). The agent trained on synthetic demand alone is again worse than
 the rule, on all eight. CockroachDB refused only two of the retrained agent's 200
