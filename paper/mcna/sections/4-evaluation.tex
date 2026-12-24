@@ -181,8 +181,19 @@ the agent trained on synthetic demand alone.
 cluster with its default lease settings (Table~\ref{tab:views} and the right panel of
 Fig.~\ref{fig:seeds}). The retrained agent costs 0.051 less than the tuned rule
 ([0.015, 0.085]) and is lower on seven of the eight periods. Against follow
-traffic it costs 0.247 less ([0.176, 0.312]) and is lower on all eight. Its lead is wider than in
-the simulator, where it is 0.034 on the same eight. With splits blocked it costs 0.135
+traffic it costs 0.247 less ([0.176, 0.312]) and is lower on all eight. Its lead over
+the rule is wider than in the simulator, where it is 0.034 on the same eight. With splits blocked it costs 0.135
 more ([0.069, 0.196]). The agent trained on synthetic demand alone is again worse than
 the rule, on all eight. CockroachDB refused only two of the retrained agent's 200
 actions on average, so the refusals seen at volatility 4 are not a general obstacle.
+
+\textbf{A repeat on new data.} We ran the retrained agent and the tuned rule again on
+31 periods that lie between the first ones. In the simulator the agent leads by only
+0.006 there and the interval includes zero ([$-0.002$, 0.014]). Over all 63 periods the
+lead is 0.012 ([0.006, 0.018]), or 1.0\%. On CockroachDB the first result repeats: over
+eight of the new periods the agent costs 1.335 and the rule 1.384, a difference of 0.049
+([0.030, 0.067]), and the agent is lower on all eight. We also ran both on eight new
+synthetic workloads at volatility 4 with default lease settings. The simulator has them
+level there. On the cluster the agent costs 1.623 and the rule 1.793, a difference of
+0.170 ([0.097, 0.262]), again lower on all eight. Part of this gap may come from refused
+moves, of which the rule had 17 per episode and the agent 3.

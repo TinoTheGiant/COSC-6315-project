@@ -7,8 +7,8 @@ Wikipedia page views. The main baseline is a rule that prices data movement exac
 the learner does and is tuned for each condition. A Deep Q-Network loses to this rule.
 An agent trained by look-ahead in the simulator beats it by 3 to 9 percent on synthetic
 demand. It fails on page views until it is also trained on earlier weeks of them, and
-then beats the rule by 1.4 percent in the simulator and by 3.7 percent on
-CockroachDB. Splitting shards lowers the cost when demand moves
-slowly and adds almost nothing when it moves fast. On synthetic demand
-the agent's lead on CockroachDB is clear under slow drift. Under fast drift it is clear
-only with one default lease setting turned off.
+then beats the rule by 1 percent in the simulator over 63 test periods and by
+3.6 percent on CockroachDB over 16. Splitting shards lowers the cost when demand moves
+slowly and adds almost nothing when it moves fast. On CockroachDB
+the agent trained on synthetic demand clearly leads the rule under slow drift. Under fast
+drift, at the default settings, only the agent trained on both workloads does.

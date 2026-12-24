@@ -1553,3 +1553,16 @@ suspect or divergent steps. The order of the three policies rotated from job to 
 
 **Decision:** the page-view agent stays the main one. The combined agent has twice as many
 networks and needs a forecast, for a gain seen only in the simulator.
+
+## The page-view agent over both sets of test periods (24 December 2026)
+
+From `pageviews-test.csv`, `combined-test.csv`, `cluster-pageviews.csv` and
+`cluster-combined.csv`, page-view agent (`lookahead-both.npz`) minus the tuned rule:
+
+| | first periods | new periods | all |
+|---|---|---|---|
+| Simulator | -0.017 [-0.026, -0.008], 32 | -0.006 [-0.014, 0.002], 31 | -0.012 [-0.018, -0.006], 63 |
+| CockroachDB | -0.051 [-0.085, -0.015], 8 | -0.049 [-0.067, -0.030], 8 | -0.050 [-0.070, -0.030], 16 |
+
+The simulator lead is smaller on the new periods and not certain there. The paper now
+quotes the pooled 1.0% and 3.6% instead of the first test's 1.4% and 3.7%.
