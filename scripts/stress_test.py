@@ -14,6 +14,7 @@ gateway  multi-region commits cost one round from the gateway (CockroachDB's
 copyN    a replica move takes N windows to arrive (SlowCopySimulator)
 volX     another volatility
 wX       another migration weight
+trace=F  demand replayed from the recorded workload F (seeds are its episodes)
 
 ``lease_moves`` and ``lease_reversals`` (a lease returning to a region it left
 within three windows) let a price on lease moves be applied afterwards.
@@ -38,8 +39,10 @@ from fragalloc.simulator import ClusterSimulator, SlowCopySimulator  # noqa: E40
 
 def build(scenario: str, volatility: float, weight: float):
     cfg = FragAllocConfig()
-    copy = 0
-    if scenario.startswith("vol"):
+    copy, trace = 0, ""
+    if scenario.startswith("trace="):
+        trace = scenario[6:]
+    elif scenario.startswith("vol"):
         volatility = float(scenario[3:])
     elif scenario.startswith("w"):
         weight = float(scenario[1:])
@@ -48,7 +51,7 @@ def build(scenario: str, volatility: float, weight: float):
     elif scenario not in ("base", "gateway"):
         raise SystemExit(f"unknown scenario {scenario}")
     cfg = cfg.evolve(
-        workload=replace(cfg.workload, volatility=volatility),
+        workload=replace(cfg.workload, volatility=volatility, trace=trace),
         cost=replace(cfg.cost, read_consistency="primary_only",
                      commit="gateway" if scenario == "gateway" else "best_participant"),
         reward=replace(cfg.reward, w_migration=weight))

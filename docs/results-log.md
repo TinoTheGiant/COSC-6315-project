@@ -1270,3 +1270,54 @@ windows (`-wait`, chosen earlier on seeds 1000 and 1001). The check is applied t
 every moving policy alike. Main comparison: with the check, agent against each
 rule, paired over the eight seeds. Reported whatever the outcome, beside the
 results with fortification off.
+
+## A workload from real page views, and a warning from its tuning weeks (23 December 2026)
+
+`scripts/build_wikipedia_workload.py` replays Wikimedia's daily views per page and
+country (arXiv:2308.16298), spread over local hours by a measured daily rhythm.
+One window is an hour. Real: which pages are read, from which country, how much on
+each day, and the shape of the day. Not real: the same rhythm for every country,
+the 76/24 split of the United States, and the writes and transactions, which follow
+the synthetic workload's rules. At the scale of days demand hardly moves (the
+busiest region changes for 1.4% of cells from one day to the next), so the test is
+hourly.
+
+First look, 16 tuning weeks (March to September 2024), cost at w = 0.30: tuned rule
+with splits 1.223 (horizon 8; 1.233 at 16), the same rule without splits 1.346,
+follow 1.421, **adaptive agent unchanged 1.431**, Lion-style 1.605, static 1.647.
+The agent does not transfer to this workload as it stands. Splitting pays for the
+rule here.
+
+Plan. The 32 test weeks (October 2024 to December 2026) have not been looked at.
+Tuning and any retraining use March to September 2024 only. The unchanged agent is
+tested and reported whatever else is tried, next to any retrained one.
+
+Retraining, planned before any of it was run: the agent's recipe is kept, and three
+rounds of 8,000 labeled states each from 75 training episodes (2 March to 6 August
+2024) are added to the 32,000 synthetic states of `rep2`. The rollout rule uses
+horizon 12, best of eight on validation weeks (8 August to 26 September 2024). The
+margin is chosen on those weeks together with synthetic seeds 1000 to 1015. One agent
+serves both workloads. It is then tested once on the 32 test weeks, and on fresh
+synthetic seeds to see what the added data cost there.
+
+## The default-setting comparison (23 December 2026)
+
+Planned above; `results/recorded/cluster-default.csv`, 32 jobs, seeds 5000 to 5007.
+Mean cost, CockroachDB's own lease settings:
+
+| | agent | rule | follow | static |
+|---|---|---|---|---|
+| Volatility 1, with the check | 1.321 | 1.492 | 1.471 | 2.301 |
+| Volatility 1, unchanged | 1.299 | 1.489 | 1.475 | |
+| Volatility 4, with the check | 1.674 | 1.752 | 2.001 | 2.281 |
+| Volatility 4, unchanged | 1.829 | 1.805 (7 seeds) | 1.999 | |
+
+- Volatility 1: refusals are rare. The agent beats both rules with the check
+  (-0.150 [-0.235, -0.050] against follow, 7 of 8 seeds) and without it.
+- Volatility 4 with the check: below follow on 8 of 8 (-0.326 [-0.395, -0.243]) and
+  below the rule on 7 of 8, but that interval includes zero (-0.078 [-0.185, 0.010]).
+- Volatility 4 without the check: the agent has 63 of 200 actions refused on average
+  and is level with the rule (+0.004 [-0.072, 0.078], 7 seeds).
+- The check lowers the agent's cost by 0.154 [0.031, 0.294] there.
+- One episode (rule, unchanged, volatility 4, seed 5002) stopped while the harness
+  placed the starting shards ("already has a VOTER_FULL") and is rerun alone.

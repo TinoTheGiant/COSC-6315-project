@@ -28,6 +28,7 @@ from fragalloc.catalog import FragmentCatalog, MutationResult
 from fragalloc.config import FragAllocConfig
 from fragalloc.cost import CostBreakdown, evaluate
 from fragalloc.topology import Topology, build_topology
+from fragalloc.trace import build_generator
 from fragalloc.workload import WorkloadGenerator, WorkloadWindow
 
 
@@ -65,10 +66,11 @@ class ClusterSimulator:
     def reset(self, seed: int | None = None) -> StepResult:
         """Start a fresh episode. Identical seeds give identical episodes."""
         cfg = self.cfg
-        rng = np.random.default_rng(cfg.seed if seed is None else seed)
+        seed = cfg.seed if seed is None else seed
+        rng = np.random.default_rng(seed)
 
         horizon = cfg.episode.warmup_windows + cfg.episode.windows_per_episode + 1
-        self.generator = WorkloadGenerator(cfg.workload, self.topology, rng, horizon)
+        self.generator = build_generator(cfg.workload, self.topology, rng, horizon, seed)
         self.catalog = FragmentCatalog(cfg.catalog, cfg.workload.n_cells, cfg.n_regions)
         self.churn_history = np.zeros(cfg.episode.churn_history_windows, dtype=np.float64)
 

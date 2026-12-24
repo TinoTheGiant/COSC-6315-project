@@ -33,6 +33,8 @@ from fragalloc.simulator import ClusterSimulator  # noqa: E402
 TRAIN_SEEDS = (10_000, 20_000)
 #: Workloads held out of the gradient, to pick the epoch.
 HOLDOUT = 50
+#: Horizon of the rollout rule on recorded page views; best on validation weeks.
+TRACE_HORIZON = 12.0
 
 
 def rollout_horizon(volatility: float) -> float:
@@ -42,17 +44,18 @@ def rollout_horizon(volatility: float) -> float:
 
 
 def collect_worker(job) -> list[tuple]:
-    worker, n_states, windows, volatility, policy_path, seed, plan = job
+    worker, n_states, windows, volatility, policy_path, seed, plan, trace = job
     rng = np.random.default_rng((seed, worker))
     adaptive = volatility is None
     policy = LookaheadPolicy.load(policy_path) if policy_path else LookaheadPolicy([], 0.0)
+    episodes = len(np.load(trace)["starts"]) if trace else 0
     out = []
     while len(out) < n_states:
         cfg = FragAllocConfig()
         v = float(np.exp(rng.uniform(np.log(0.4), np.log(5.0)))) if adaptive else volatility
         w = (float(np.exp(rng.uniform(np.log(0.1), np.log(1.5))))
              if adaptive and rng.random() < 0.5 else cfg.reward.w_migration)
-        cfg = cfg.evolve(workload=replace(cfg.workload, volatility=v),
+        cfg = cfg.evolve(workload=replace(cfg.workload, volatility=v, trace=trace or ""),
                          cost=replace(cfg.cost, read_consistency="primary_only"),
                          reward=replace(cfg.reward, w_migration=w))
         sim = ClusterSimulator(cfg)
@@ -60,10 +63,10 @@ def collect_worker(job) -> list[tuple]:
         # The driver may be an agent without the plan columns; it gets its own view.
         own = features if policy.plan == features.plan else ActionFeatures(
             cfg, sim.topology, policy.lags, policy.plan)
-        horizon = rollout_horizon(v) if adaptive else 1.0
+        horizon = TRACE_HORIZON if trace else rollout_horizon(v) if adaptive else 1.0
         rule = PricedFollowPolicy(sim.action_space, horizon=horizon) if (
             adaptive and rng.random() < (0.3 if policy.networks else 0.7)) else None
-        workload = int(rng.integers(*TRAIN_SEEDS))
+        workload = int(rng.integers(episodes) if trace else rng.integers(*TRAIN_SEEDS))
         sim.reset(seed=workload)
         explore, greedy = rng.choice([0, .05, .2]), rng.choice([0, .3, .8])
         while not sim.last.done and len(out) < n_states:
@@ -88,7 +91,8 @@ def collect_worker(job) -> list[tuple]:
 
 def collect(args) -> None:
     n = args.workers
-    jobs = [(k, -(-args.states // n), args.windows, None if args.adaptive else args.volatility, args.policy, args.seed, args.plan)
+    jobs = [(k, -(-args.states // n), args.windows, None if args.adaptive else args.volatility,
+             args.policy, args.seed, args.plan, args.trace)
             for k in range(n)]
     with mp.Pool(n) as pool:
         data = sum(pool.map(collect_worker, jobs), [])
@@ -105,7 +109,10 @@ def fit_one(seed: int, state, workload, savings, rows, labels, epochs: int) -> d
 
     th.manual_seed(seed)
     n = len(workload)
-    held = np.isin(workload, np.unique(workload)[-HOLDOUT:])
+    ids = np.unique(workload)
+    # Recorded episodes are numbered from 0, below the drawn ones: hold out some of each.
+    held = np.isin(workload, ids[-HOLDOUT:] if ids[0] >= TRAIN_SEEDS[0]
+                   else ids[np.linspace(0, len(ids) - 1, HOLDOUT).astype(int)])
     in_held = held[state]
     mean, std = rows[~in_held].mean(0), rows[~in_held].std(0) + 1e-2
     x, y = th.tensor((rows - mean) / std), th.tensor(labels)
@@ -179,6 +186,7 @@ if __name__ == "__main__":
                    help="draw volatility (0.4 to 5) and migration weight (0.1 to 1.5) per episode")
     c.add_argument("--plan", action="store_true",
                    help="add what each action saves on a demand forecast (needs --adaptive)")
+    c.add_argument("--trace", default=None, help="replay this recorded workload (fragalloc.trace)")
     c.add_argument("--policy", default=None, help="agent .npz that drives the episodes")
     c.add_argument("--seed", type=int, default=0)
     c.add_argument("--workers", type=int, default=mp.cpu_count())
