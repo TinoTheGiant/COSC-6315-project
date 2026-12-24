@@ -60,14 +60,23 @@ WEIGHTS = {"latency": 0.45, "accuracy": 0.33, "fragmentation": 0.2, "speed": 0.0
 LOOK, EVERY = 24, 10
 
 
-def rollout_horizon(volatility: float) -> float:
+#: The rule's horizon on recorded page views, as in scripts/train_lookahead.py.
+TRACE_HORIZON = 12.0
+
+
+def rollout_horizon(volatility: float | str) -> float:
     """As in scripts/train_lookahead.py."""
+    if isinstance(volatility, str):
+        return TRACE_HORIZON
     return 16.0 if volatility <= 1.2 else 4.0 if volatility <= 2.0 else 1.0
 
 
-def config(volatility: float) -> FragAllocConfig:
+def config(volatility: float | str) -> FragAllocConfig:
+    """The synthetic workload at a volatility, or the recorded one in a trace file."""
     cfg = FragAllocConfig()
-    return cfg.evolve(workload=replace(cfg.workload, volatility=volatility),
+    workload = (replace(cfg.workload, trace=volatility) if isinstance(volatility, str)
+                else replace(cfg.workload, volatility=volatility))
+    return cfg.evolve(workload=workload,
                       cost=replace(cfg.cost, read_consistency="primary_only"))
 
 
@@ -85,8 +94,8 @@ def build(spec: dict) -> LookaheadPolicy:
 
 
 def episode(job) -> dict:
-    """One case. ``splits`` False blocks splitting and skips the accuracy check."""
-    spec, volatility, seed, splits = job
+    """One case. ``splits`` False blocks splitting; ``accuracy`` False skips that check."""
+    spec, volatility, seed, splits, accuracy = job
     policy, cfg = build(spec), config(volatility)
     policy.allow_split = splits
     sim = ClusterSimulator(cfg)
@@ -99,7 +108,7 @@ def episode(job) -> dict:
     kinds = dict.fromkeys(ActionKind, 0)
     while not sim.last.done:
         action = policy.act(sim)
-        if splits and sim.last.step_index % EVERY == 0:
+        if accuracy and sim.last.step_index % EVERY == 0:
             actions = np.flatnonzero(sim.action_space.applicable_mask(sim.catalog))
             saved = lookahead_savings(sim, actions, LOOK, rollout_horizon(volatility), cache)
             got += float(saved[list(actions).index(action)])
@@ -116,12 +125,16 @@ def episode(job) -> dict:
             **{f"n_{k.name.lower()}": n for k, n in kinds.items()}}
 
 
-def run(pool, spec: dict, seeds, *, blocked: bool = True, volatilities=VOLATILITIES) -> pd.DataFrame:
+def run(pool, spec: dict, seeds, *, blocked: bool = True, only_blocked: bool = False,
+        accuracy: bool = True, volatilities=VOLATILITIES) -> pd.DataFrame:
     """One row per case, with the cost of the same case when splits are blocked."""
-    jobs = [(spec, v, s, x) for x in ((True, False) if blocked else (True,))
+    modes = (False,) if only_blocked else (True, False) if blocked else (True,)
+    jobs = [(spec, v, s, x, x and accuracy) for x in modes
             for v in volatilities for s in seeds]
     d = pd.DataFrame(pool.map(episode, jobs, chunksize=1))
     key = ["volatility", "seed"]
+    if only_blocked:
+        return d.set_index(key).sort_index()
     rows = d[d.splits].drop(columns="splits").set_index(key)
     if blocked:
         rows["cost_blocked"] = d[~d.splits].set_index(key).cost

@@ -1,0 +1,62 @@
+{
+ "reference": {
+  "weights": "results/recorded/lookahead-adaptive.npz",
+  "networks": 6,
+  "margin": 0.0,
+  "margin_per_shift": 0.7,
+  "split_share": 1.0,
+  "lease_margin": 0.0
+ },
+ "best": {
+  "weights": "ref-plan.npz",
+  "networks": 6,
+  "margin": 0.0,
+  "margin_per_shift": 0.6,
+  "split_share": 1.0,
+  "lease_margin": 0.0
+ },
+ "weights": [
+  "results/recorded/lookahead-adaptive.npz",
+  "p.npz",
+  "q.npz",
+  "three.npz",
+  "four.npz",
+  "ref-plan.npz",
+  "all-plan.npz"
+ ],
+ "tried": [
+  "{\"lease_margin\": 0.01, \"margin\": 0.0, \"margin_per_shift\": 0.7, \"networks\": 6, \"split_share\": 1.0, \"weights\": \"results/recorded/lookahead-adaptive.npz\"}",
+  "{\"lease_margin\": 0.0, \"margin\": 0.0, \"margin_per_shift\": 0.6, \"networks\": 6, \"split_share\": 1.0, \"weights\": \"results/recorded/lookahead-adaptive.npz\"}",
+  "{\"lease_margin\": 0.0, \"margin\": 0.0, \"margin_per_shift\": 0.7, \"networks\": 6, \"split_share\": 1.0, \"weights\": \"all-plan.npz\"}",
+  "{\"lease_margin\": 0.0, \"margin\": 0.0, \"margin_per_shift\": 0.7, \"networks\": 6, \"split_share\": 1.0, \"weights\": \"three.npz\"}",
+  "{\"lease_margin\": 0.0, \"margin\": 0.0, \"margin_per_shift\": 0.7, \"networks\": 6, \"split_share\": 1.0, \"weights\": \"four.npz\"}",
+  "{\"lease_margin\": 0.0, \"margin\": 0.0, \"margin_per_shift\": 0.7, \"networks\": 6, \"split_share\": 1.0, \"weights\": \"p.npz\"}",
+  "{\"lease_margin\": 0.0, \"margin\": 0.0, \"margin_per_shift\": 0.7, \"networks\": 6, \"split_share\": 1.0, \"weights\": \"q.npz\"}",
+  "{\"lease_margin\": 0.0, \"margin\": 0.0, \"margin_per_shift\": 0.7, \"networks\": 6, \"split_share\": 1.0, \"weights\": \"ref-plan.npz\"}",
+  "{\"lease_margin\": 0.0, \"margin\": 0.05, \"margin_per_shift\": 0.7, \"networks\": 6, \"split_share\": 1.0, \"weights\": \"ref-plan.npz\"}",
+  "{\"lease_margin\": 0.0, \"margin\": 0.0, \"margin_per_shift\": 0.7, \"networks\": 4, \"split_share\": 1.0, \"weights\": \"ref-plan.npz\"}",
+  "{\"lease_margin\": 0.0, \"margin\": 0.0, \"margin_per_shift\": 0.7, \"networks\": 6, \"split_share\": 1.25, \"weights\": \"ref-plan.npz\"}",
+  "{\"lease_margin\": 0.0, \"margin\": 0.0, \"margin_per_shift\": 0.7, \"networks\": 9, \"split_share\": 1.0, \"weights\": \"ref-plan.npz\"}",
+  "{\"lease_margin\": 0.0, \"margin\": 0.0, \"margin_per_shift\": 0.85, \"networks\": 6, \"split_share\": 1.0, \"weights\": \"ref-plan.npz\"}",
+  "{\"lease_margin\": 0.0, \"margin\": 0.0, \"margin_per_shift\": 0.7, \"networks\": 6, \"split_share\": 0.75, \"weights\": \"ref-plan.npz\"}",
+  "{\"lease_margin\": 0.01, \"margin\": 0.0, \"margin_per_shift\": 0.7, \"networks\": 6, \"split_share\": 1.0, \"weights\": \"ref-plan.npz\"}",
+  "{\"lease_margin\": 0.0, \"margin\": 0.0, \"margin_per_shift\": 0.6, \"networks\": 6, \"split_share\": 1.0, \"weights\": \"ref-plan.npz\"}",
+  "{\"lease_margin\": 0.0, \"margin\": 0.0, \"margin_per_shift\": 0.6, \"networks\": 6, \"split_share\": 0.75, \"weights\": \"ref-plan.npz\"}",
+  "{\"lease_margin\": 0.0, \"margin\": 0.05, \"margin_per_shift\": 0.6, \"networks\": 6, \"split_share\": 1.0, \"weights\": \"ref-plan.npz\"}",
+  "{\"lease_margin\": 0.0, \"margin\": 0.0, \"margin_per_shift\": 0.45, \"networks\": 6, \"split_share\": 1.0, \"weights\": \"ref-plan.npz\"}",
+  "{\"lease_margin\": 0.0, \"margin\": 0.0, \"margin_per_shift\": 0.6, \"networks\": 9, \"split_share\": 1.0, \"weights\": \"ref-plan.npz\"}",
+  "{\"lease_margin\": 0.0, \"margin\": 0.0, \"margin_per_shift\": 0.6, \"networks\": 6, \"split_share\": 1.0, \"weights\": \"three.npz\"}",
+  "{\"lease_margin\": 0.01, \"margin\": 0.0, \"margin_per_shift\": 0.6, \"networks\": 6, \"split_share\": 1.0, \"weights\": \"ref-plan.npz\"}",
+  "{\"lease_margin\": 0.0, \"margin\": 0.0, \"margin_per_shift\": 0.6, \"networks\": 6, \"split_share\": 1.25, \"weights\": \"ref-plan.npz\"}",
+  "{\"lease_margin\": 0.0, \"margin\": 0.0, \"margin_per_shift\": 0.6, \"networks\": 6, \"split_share\": 1.0, \"weights\": \"p.npz\"}",
+  "{\"lease_margin\": 0.0, \"margin\": 0.0, \"margin_per_shift\": 0.6, \"networks\": 6, \"split_share\": 1.0, \"weights\": \"four.npz\"}",
+  "{\"lease_margin\": 0.0, \"margin\": 0.0, \"margin_per_shift\": 0.6, \"networks\": 4, \"split_share\": 1.0, \"weights\": \"ref-plan.npz\"}",
+  "{\"lease_margin\": 0.0, \"margin\": 0.0, \"margin_per_shift\": 0.6, \"networks\": 6, \"split_share\": 1.0, \"weights\": \"all-plan.npz\"}",
+  "{\"lease_margin\": 0.0, \"margin\": 0.0, \"margin_per_shift\": 0.6, \"networks\": 6, \"split_share\": 1.0, \"weights\": \"q.npz\"}"
+ ],
+ "round": 28,
+ "scores": {
+  "climb": 107.97427131070529,
+  "check": 108.45360657231123
+ }
+}
