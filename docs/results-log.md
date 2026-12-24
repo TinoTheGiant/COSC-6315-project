@@ -1291,3 +1291,11 @@ rule here.
 Plan. The 32 test weeks (October 2024 to December 2026) have not been looked at.
 Tuning and any retraining use March to September 2024 only. The unchanged agent is
 tested and reported whatever else is tried, next to any retrained one.
+
+Retraining, planned before any of it was run: the agent's recipe is kept, and three
+rounds of 8,000 labeled states each from 75 training episodes (2 March to 6 August
+2024) are added to the 32,000 synthetic states of `rep2`. The rollout rule uses
+horizon 12, best of eight on validation weeks (8 August to 26 September 2024). The
+margin is chosen on those weeks together with synthetic seeds 1000 to 1015. One agent
+serves both workloads. It is then tested once on the 32 test weeks, and on fresh
+synthetic seeds to see what the added data cost there.

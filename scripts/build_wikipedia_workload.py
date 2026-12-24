@@ -141,6 +141,9 @@ def spaced(first: str, last: str, n: int) -> list[dt.date]:
 SETS = {
     "hours-tune": (spaced("2024-03-02", "2024-09-18", 16), True),
     "hours-test": (spaced("2024-10-15", "2026-12-08", 32), True),
+    # Retraining the agent: weeks before 6 August for training, later ones to choose with.
+    "hours-train": (spaced("2024-03-02", "2024-07-28", 75), True),
+    "hours-valid": (spaced("2024-08-08", "2024-09-18", 8), True),
     "days-tune": ([dt.date(2024, 3, 2)], False),
     "days-test": ([dt.date(2024, 9, 25), dt.date(2025, 4, 19), dt.date(2025, 11, 11),
                    dt.date(2026, 5, 28)], False),
@@ -161,7 +164,8 @@ def main() -> None:
         starts, hourly = SETS[name]
         demand = np.stack([episode(views, s, rhythm if hourly else None) for s in starts])
         path = a.out / f"wikipedia-{name}.npz"
-        np.savez_compressed(path, demand=demand,
+        np.savez_compressed(path, demand=(CELLS * demand).astype(np.float16),      # shares; replay rescales them
+                           
                             starts=np.array([str(s) for s in starts]), rhythm=rhythm, editions=np.array(used))
         print(path, demand.shape, f"{path.stat().st_size / 1e6:.1f} MB")
 
