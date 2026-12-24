@@ -478,7 +478,7 @@ from each job summary.
   On these numbers it does not.
 - **Training has plateaued, not under-run.** Held-out latency sits between
   about 160 and 190 ms from step 50,000 to 1,000,000 with no downward trend,
-  and the best checkpoint fell at steps 60,000, 110,000 and 170,000 in three
+  and the best checkpoint fell at steps 60,000, 110,000 and 170,000 in four
   of four runs. More steps are not the lever. The best checkpoint is chosen
   on three evaluation episodes, so the choice itself is noisy.
 - 0.0% inapplicable actions on all four (masking); "Nothing" at most 1.2%.
@@ -1026,7 +1026,7 @@ kept outside the repository.
 
 ## The look-ahead agent and the cost-aware rule on CockroachDB (22 December 2026)
 
-Workload seeds 2000 to 2003, 200 windows each, volatility 4, w = 0.30, all three
+Workload seeds 2000 to 2003, 200 windows each, volatility 4, w = 0.30, all four
 policies in the same job. Actions runs 51146354318, 51146360851, 51146366927
 and 51146372612. No step was suspect or divergent.
 
@@ -1292,7 +1292,7 @@ Plan. The 32 test weeks (October 2024 to December 2026) have not been looked at.
 Tuning and any retraining use March to September 2024 only. The unchanged agent is
 tested and reported whatever else is tried, next to any retrained one.
 
-Retraining, planned before any of it was run: the agent's recipe is kept, and three
+Retraining, planned before any of it was run: the agent's recipe is kept, and four
 rounds of 8,000 labeled states each from 75 training episodes (2 March to 6 August
 2024) are added to the 32,000 synthetic states of `rep2`. The rollout rule uses
 horizon 12, best of eight on validation weeks (8 August to 26 September 2024). The
