@@ -16,6 +16,9 @@ A round:
 3. Play the ``check`` workloads, which had no say in step 2. Keep the change only
    if the score rises there too and cost does not.
 
+With ``--trace`` a change must also not raise cost on recorded page views
+(fragalloc.trace, tuning weeks), a workload the agent is not trained on.
+
 The ``test`` workloads are never touched here. Run the winner on them once, with
 ``scripts/score_agent.py --split test``: only that number is a result.
 
@@ -51,6 +54,8 @@ LADDERS = {
 TOLERANCE = {"latency": 0.5, "accuracy": 1.0, "fragmentation": 0.5}
 #: A smaller rise than this on the climb workloads is not worth a check.
 LEAST_GAIN = 0.1
+#: How much cost may rise on the recorded traffic.
+TRACE_SLACK = 0.002
 
 
 def steps(best: dict, weights: list[str], sizes: dict[str, int]) -> list[dict]:
@@ -83,6 +88,7 @@ def main() -> None:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--weights", nargs="*", default=[], help="trainings to choose from")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--trace", default=None, help="recorded workload that cost must not rise on")
     ap.add_argument("--rounds", type=int, default=60, help="most rounds in this call")
     ap.add_argument("--seed", type=int, default=0, help="order in which steps are tried")
     ap.add_argument("--workers", type=int, default=mp.cpu_count())
@@ -92,8 +98,13 @@ def main() -> None:
     state_file, log_file = out / "state.json", out / "rounds.csv"
 
     with mp.Pool(a.workers) as pool:
-        def measure(spec: dict, split: str, ms: float) -> tuple[pd.DataFrame, dict]:
-            rows = run(pool, spec, SPLITS[split])
+        def measure(spec: dict, split: str, ms: float, limit: float = np.inf
+                    ) -> tuple[pd.DataFrame, dict]:
+            """Splits are blocked in a second run only if cost stays under ``limit``."""
+            rows = run(pool, spec, SPLITS[split], blocked=False)
+            blocked = run(pool, spec, SPLITS[split], only_blocked=True) if (
+                rows.cost.mean() <= limit) else rows
+            rows["cost_blocked"] = blocked.cost
             return rows, parts(rows, ms)
 
         def start(path: str) -> dict:
@@ -117,6 +128,11 @@ def main() -> None:
         ref = {s: measure(state["reference"], s, ms[0])[1] for s in ("climb", "check")}
         best = {s: measure(state["best"], s, ms[1]) for s in ("climb", "check")}
 
+        def trace_cost(spec: dict) -> float:
+            return (run(pool, spec, range(16), blocked=False, volatilities=(a.trace,)).cost.mean()
+                    if a.trace else 0.0)
+        best_trace = trace_cost(state["best"])
+
         for _ in range(a.rounds):
             untried = [s for s in steps(state["best"], state["weights"], sizes)
                        if json.dumps(s, sort_keys=True) not in state["tried"]]
@@ -134,29 +150,37 @@ def main() -> None:
             row = {"round": state["round"], "change": change}
             why, seen = "", {}
             for split, least in (("climb", LEAST_GAIN), ("check", 0.0)):
-                seen[split] = measure(new, split, n_ms)
+                seen[split] = measure(new, split, n_ms, best[split][1]["cost"])
                 p = seen[split][1]
                 m, lo, hi = paired(seen[split][0].cost, best[split][0].cost)
                 row |= {f"{split}_{k}": round(v, 4) for k, v in p.items()}
-                row |= {f"{split}_score": round(score(p, ref[split]), 3),
-                        f"{split}_cost_change": round(m, 5), f"{split}_low": round(lo, 5),
+                if p["cost"] > best[split][1]["cost"]:       # blocked run was skipped
+                    row.pop(f"{split}_fragmentation")
+                else:
+                    row[f"{split}_score"] = round(score(p, ref[split]), 3)
+                row |= {f"{split}_cost_change": round(m, 5), f"{split}_low": round(lo, 5),
                         f"{split}_high": round(hi, 5)}
                 why = refusal(p, best[split][1], ref[split], least)
                 if why:
                     why = f"{split}: {why}"
                     break
+            if a.trace and not why:
+                row["trace_cost"] = round(trace_cost(new), 4)
+                if row["trace_cost"] > best_trace + TRACE_SLACK:
+                    why = "cost rose on the recorded traffic"
             row |= {"kept": not why, "why": why or "kept"}
             if not why:
                 state["best"], best = new, seen
+                best_trace = min(best_trace, row.get("trace_cost", best_trace))
                 winner = build(new)
                 winner.save(out / "best.npz")
             log.append(row)
             pd.DataFrame(log).to_csv(log_file, index=False)
             state["scores"] = {s: score(best[s][1], ref[s]) for s in best}
             state_file.write_text(json.dumps(state, indent=1))
-            print(f"{row['round']:>3} {change:<48} climb {row['climb_score']:7.2f} "
+            print(f"{row['round']:>3} {change:<48} climb {row.get('climb_score', float('nan')):7.2f} "
                   f"cost {row['climb_cost_change']:+.4f}  {row['why']}"
-                  + (f"  check {row['check_score']:.2f}" if "check_score" in row else ""), flush=True)
+                  + (f"  check cost {row['check_cost_change']:+.4f}" if "check_cost" in row else ""), flush=True)
 
         print("\nbest settings:", json.dumps(state["best"]))
         for s in ("climb", "check"):
