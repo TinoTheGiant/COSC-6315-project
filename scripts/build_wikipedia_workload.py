@@ -144,6 +144,8 @@ SETS = {
     # Retraining the agent: weeks before 6 August for training, later ones to choose with.
     "hours-train": (spaced("2024-03-02", "2024-07-28", 75), True),
     "hours-valid": (spaced("2024-08-08", "2024-09-18", 8), True),
+    # The gaps between the test episodes, for any agent made after hours-test was used.
+    "hours-test2": ([d + dt.timedelta(12) for d in spaced("2024-10-15", "2026-12-08", 32)[:-1]], True),
     "days-tune": ([dt.date(2024, 3, 2)], False),
     "days-test": ([dt.date(2024, 9, 25), dt.date(2025, 4, 19), dt.date(2025, 11, 11),
                    dt.date(2026, 5, 28)], False),
