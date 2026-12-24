@@ -1458,3 +1458,98 @@ refused actions held back for eight windows, as planned above.
   agent before retraining. Latency is 13 to 21% above the simulator.
 - The follow episode on period 6 failed while the harness placed the starting shards
   (a lease did not settle) and was run again alone (run 51514297273); the rerun is in the table.
+
+## Combining the climbed agent with the page-view agent: choice and plan (24 December 2026)
+
+The page-view agent (`lookahead-both.npz`) only ties with the tuned rule on fast synthetic
+workloads. Can it keep its page-view result and win back that lead? Eighteen settings were
+tried with `scripts/combine_agents.py`, on the eight validation periods and synthetic seeds
+1000 to 1015 (`results/recorded/combine-choices.csv`), and compared by the sum of the two
+mean costs, the rule already used for `lookahead-both.npz`:
+
+| networks | margin per shift | page views | synthetic 0.5 / 1 / 2 / 4 | sum |
+|---|---|---|---|---|
+| page-view agent alone | 0.35 | 1.215 | 1.133 / 1.214 / 1.407 / 1.402 | 2.503 |
+| with the climbed agent | 0.35 | 1.303 | 1.103 / 1.179 / 1.357 / 1.363 | 2.554 |
+| six new ones alone | 0.35 | 1.213 | 1.128 / 1.234 / 1.385 / 1.405 | 2.501 |
+| **page-view agent with the six new ones** | **0.35** | **1.213** | **1.109 / 1.198 / 1.372 / 1.378** | **2.477** |
+
+- Voting with the climbed agent trades one workload for the other: better on synthetic
+  demand, worse on page views.
+- So six networks with the forecast inputs were trained on both workloads (28,000
+  synthetic states and 22,000 from the page-view training periods, March to August 2024).
+  Voting with the page-view agent's networks they are level with it on page views and
+  better at every volatility.
+
+**Plan, written before the test.** `results/recorded/lookahead-combined.npz` (the bold row)
+is run once with `scripts/test_combined.py`, against the page-view agent, the adaptive
+agent, the tuned rule and follow traffic, on: 31 periods between the earlier test periods
+(`wikipedia-hours-test2.npz`, October 2024 to December 2026, never run), and synthetic
+seeds 9000 to 9031 at volatility 0.5, 1, 2 and 4.
+
+It counts as better than the page-view agent only if both hold, by 95% paired intervals:
+1. mean synthetic cost is lower, the whole interval below zero;
+2. on page views the interval's upper end is below +0.01.
+
+If both hold it goes to CockroachDB, eight of these periods, beside the page-view agent and
+the rule. Nothing is changed after this. The validation gain (0.025 on synthetic) is
+expected to shrink, because it was the best of eighteen.
+
+## The combined agent's test: better than the page-view agent on both workloads (24 December 2026)
+
+`results/recorded/combined-test.csv`, simulator, run once as planned. Mean cost:
+
+| | combined | splits blocked | page-view agent | adaptive agent | tuned rule | follow |
+|---|---|---|---|---|---|---|
+| Page views, 31 new periods | **1.169** | 1.223 | 1.175 | 1.349 | 1.181 | 1.311 |
+| Volatility 0.5 | **1.129** | 1.201 | 1.138 | 1.154 | 1.200 | 1.303 |
+| Volatility 1 | **1.210** | 1.260 | 1.222 | 1.224 | 1.315 | 1.365 |
+| Volatility 2 | 1.397 | 1.424 | 1.419 | **1.362** | 1.411 | 1.543 |
+| Volatility 4 | 1.389 | 1.400 | 1.425 | **1.367** | 1.431 | 1.741 |
+
+- **Against the page-view agent both conditions hold.** Synthetic: -0.020 [-0.026, -0.014],
+  lower on 27 of 32 seeds and at every volatility. Page views: -0.006 [-0.012, -0.0005].
+- **Against the tuned rule:** -0.013 [-0.020, -0.005] on page views, -0.071 [-0.087, -0.054]
+  at volatility 0.5, -0.105 [-0.128, -0.081] at 1 and -0.042 [-0.063, -0.021] at 4. At 2 the
+  interval includes zero (-0.013 [-0.034, 0.006]).
+- **The lead on fast demand is only partly won back.** The adaptive agent, trained on
+  synthetic demand alone, is still better at volatility 2 (by 0.036) and 4 (by 0.022).
+- **Splitting pays on every workload:** 0.055 on page views and 0.072, 0.050, 0.027 and
+  0.011 at volatility 0.5, 1, 2 and 4, every interval above zero.
+
+The periods lie between weeks the page-view agent was tested on, so they are new data but
+not a new workload.
+
+**Plan for CockroachDB, written before it was run.** As the page-view runs of 24 December:
+default lease settings, refused actions held back for eight windows. The combined agent, the
+page-view agent and the rule on (a) every fourth new period
+(`wikipedia-hours-test2-8.npz`, episodes 0 to 7, rule `aware8s`) and (b) synthetic
+volatility 4, seeds 9000 to 9007 (rule `aware`), where the page-view agent was weakest. In the
+simulator the gap to the page-view agent on these eight periods is 0.005, so (a) can show
+that the agent carries over and beats the rule, not that it beats the page-view agent.
+All results are reported.
+
+## The combined agent on CockroachDB: level with the page-view agent, and both beat the rule 16 times out of 16 (24 December 2026)
+
+`results/recorded/cluster-combined.csv`, 16 jobs run as planned, 200 windows each, no
+suspect or divergent steps. The order of the three policies rotated from job to job.
+
+| cost (latency, ms) | combined agent | page-view agent | tuned rule |
+|---|---|---|---|
+| Page views, 8 new periods | 1.341 (123.5) | 1.335 (122.9) | 1.384 (128.1) |
+| Volatility 4, seeds 9000 to 9007 | 1.604 (147.5) | 1.623 (146.4) | 1.793 (172.5) |
+
+- **Combined minus page-view agent:** +0.007 [-0.004, 0.021] on page views, lower on 3 of
+  8; -0.018 [-0.059, 0.019] at volatility 4, lower on 5 of 8. The simulator's small gain
+  is not confirmed: eight episodes cannot resolve it, and on page views the sign is reversed.
+- **Combined minus the rule:** -0.042 [-0.060, -0.025] and -0.189 [-0.277, -0.121], lower
+  on 8 of 8 each.
+- **Page-view agent minus the rule:** -0.049 [-0.067, -0.030] and -0.170 [-0.261, -0.098],
+  lower on 8 of 8 each. These are new periods and seeds for that agent, so they repeat its
+  earlier CockroachDB result (-0.051 on page views). At volatility 4, where the simulator
+  has it level with the rule, it is clearly ahead on the database.
+- The rule has 17 of 200 actions refused on average at volatility 4, the agents 3 and 6.
+  That may explain part of the wider gap there; it was not tested.
+
+**Decision:** the page-view agent stays the main one. The combined agent has twice as many
+networks and needs a forecast, for a gain seen only in the simulator.

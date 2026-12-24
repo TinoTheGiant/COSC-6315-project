@@ -11,7 +11,7 @@ on:
         description: "Train agent run id whose model to evaluate (blank = baselines only)"
         default: ""
       policies:
-        description: "Policies to run, in order (agent needs model_run_id; crdb = CockroachDB rebalancing on, ADR-0021; aware = cost-aware lease rule, aware32 = the rule tuned for volatility 1; adaptive-nosplit = splits blocked; aware8s = the splitting rule tuned for page views; lookahead, adaptive = look-ahead agents, both = the one also trained on page views (adaptive-nosplit and both-nosplit block splits) and dqn1 to dqn4 = published agents, weights in the repository; add -wait to a name to stop it repeating a refused action for refusal_wait windows, or -wake to also retry a lease move after light writes to the shard)"
+        description: "Policies to run, in order (agent needs model_run_id; crdb = CockroachDB rebalancing on, ADR-0021; aware = cost-aware lease rule, aware32 = the rule tuned for volatility 1; adaptive-nosplit = splits blocked; aware8s = the splitting rule tuned for page views; lookahead, adaptive = look-ahead agents, both = the one also trained on page views, combined = both with six networks that see a forecast (adaptive-nosplit and both-nosplit block splits) and dqn1 to dqn4 = published agents, weights in the repository; add -wait to a name to stop it repeating a refused action for refusal_wait windows, or -wake to also retry a lease move after light writes to the shard)"
         default: "agent static follow lion"
       windows:
         description: "Decision windows per episode (training used 200)"
