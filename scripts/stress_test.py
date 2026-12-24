@@ -3,7 +3,9 @@
     python scripts/stress_test.py --seeds 32 --seed-start 5000 --out stress.csv \
         --policies static follow aware0.25 lookahead agent:PATH.zip:dqn1 ahead:PATH.npz:adaptive
 
-(``ahead-nosplit:PATH.npz:NAME`` is the same agent with splits blocked.)
+(``ahead-nosplit:PATH.npz:NAME`` is the same agent with splits blocked.
+``ahead-told0.3:PATH.npz:NAME`` is the agent told that the migration weight is
+0.3 whatever it is charged, which shows whether it uses that input.)
 
 One row per scenario, policy and seed. Each scenario changes one thing and no
 policy is retrained:
@@ -22,6 +24,7 @@ within three windows) let a price on lease moves be applied afterwards.
 from __future__ import annotations
 
 import argparse
+import copy
 import multiprocessing as mp
 import sys
 from dataclasses import replace
@@ -39,7 +42,7 @@ from fragalloc.simulator import ClusterSimulator, SlowCopySimulator  # noqa: E40
 
 def build(scenario: str, volatility: float, weight: float):
     cfg = FragAllocConfig()
-    copy, trace = 0, ""
+    copies, trace = 0, ""
     if scenario.startswith("trace="):
         trace = scenario[6:]
     elif scenario.startswith("vol"):
@@ -47,7 +50,7 @@ def build(scenario: str, volatility: float, weight: float):
     elif scenario.startswith("w"):
         weight = float(scenario[1:])
     elif scenario.startswith("copy"):
-        copy = int(scenario[4:])
+        copies = int(scenario[4:])
     elif scenario not in ("base", "gateway"):
         raise SystemExit(f"unknown scenario {scenario}")
     cfg = cfg.evolve(
@@ -55,7 +58,22 @@ def build(scenario: str, volatility: float, weight: float):
         cost=replace(cfg.cost, read_consistency="primary_only",
                      commit="gateway" if scenario == "gateway" else "best_participant"),
         reward=replace(cfg.reward, w_migration=weight))
-    return cfg, (SlowCopySimulator(cfg, copy) if copy else ClusterSimulator(cfg))
+    return cfg, (SlowCopySimulator(cfg, copies) if copies else ClusterSimulator(cfg))
+
+
+class Told:
+    """An agent that sees another migration weight than the one it is charged."""
+
+    def __init__(self, policy, weight: float) -> None:
+        self.policy, self.weight = policy, weight
+
+    def reset(self) -> None:
+        self.policy.reset()
+
+    def act(self, sim) -> int:
+        view = copy.copy(sim)
+        view.cfg = sim.cfg.evolve(reward=replace(sim.cfg.reward, w_migration=self.weight))
+        return self.policy.act(view)
 
 
 def register(policy: str, cfg) -> str:
@@ -71,8 +89,11 @@ def register(policy: str, cfg) -> str:
         R.POLICY_FACTORIES[name] = lambda space, seed: LearnedPolicy(path, cfg)
     else:
         from fragalloc.agent.lookahead import LookaheadPolicy
-        R.POLICY_FACTORIES[name] = lambda space, seed: LookaheadPolicy.load(
-            path, allow_split=kind != "ahead-nosplit")
+        def load(space, seed):
+            agent = LookaheadPolicy.load(path, allow_split=kind != "ahead-nosplit")
+            told = kind.removeprefix("ahead-told")
+            return Told(agent, float(told)) if told != kind else agent
+        R.POLICY_FACTORIES[name] = load
     return name
 
 

@@ -1566,3 +1566,22 @@ From `pageviews-test.csv`, `combined-test.csv`, `cluster-pageviews.csv` and
 
 The simulator lead is smaller on the new periods and not certain there. The paper now
 quotes the pooled 1.0% and 3.6% instead of the first test's 1.4% and 3.7%.
+
+## Plan for the migration weight, written before it was run (24 December 2026)
+
+Correction: the look-ahead agents are already conditioned on the weight. In every
+collection round half the episodes draw it between 0.1 and 1.5 (log-uniform), and the
+weight and each action's charge are inputs. What was tested so far is only volatility 4 at
+0.1 and 1.0, against a rule tuned at 0.30. No agent is retrained for this test.
+
+- Weights 0.1, 0.6 and 1.0, at volatility 0.5, 1, 2 and 4 and on page views. The results at
+  0.30 are already in.
+- The cost-aware rule is tuned for each weight and condition: horizons 0.25, 0.5, 1, 2, 4,
+  8, 16, 32, 64, each with and without splits, on seeds 1000 to 1015 or the 16 page-view tuning
+  episodes; lowest mean cost.
+- Test, once: seeds 9100 to 9131; page views on `wikipedia-hours-test2.npz`, whose periods
+  were run at 0.30 only. The agents are fixed, so nothing was chosen on them.
+- Policies: both look-ahead agents (synthetic training; both workloads), each also told that
+  the weight is 0.30 whatever it is charged, the tuned rule, follow traffic, static hash.
+- Questions: does the agent beat the rule tuned for that weight, and does it cost less
+  when told the true weight than when told 0.30?
