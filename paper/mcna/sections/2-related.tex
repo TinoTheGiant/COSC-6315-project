@@ -1,0 +1,36 @@
+\section{Related Work}
+
+\textbf{Design-time placement.} The classical work treats
+fragmentation~\cite{ceri1982horizontal,navathe1984vertical} and
+allocation~\cite{apers1988allocation} as optimization against a workload known
+in advance. Consistent hashing~\cite{karger1997consistent} avoids the
+optimization and cannot see where a request came from.
+
+\textbf{Adapting to the workload.} Schism~\cite{curino2010schism},
+E-Store~\cite{taft2014estore} and Clay~\cite{serafini2016clay} repartition from
+the observed workload, for clusters where distance is not a concern.
+Atrey et al.~\cite{atrey2019unifying} solve placement and replication together for
+clouds in several regions. Akkio~\cite{annamalai2018akkio}, SLOG~\cite{ren2019slog} and
+Fluidity~\cite{kostler2023fluidity} place data by where it is accessed, and
+CockroachDB lets a developer declare locality in
+SQL~\cite{vanbenschoten2022multiregion}. None is presented as a learned policy.
+DynaMast~\cite{abebe2020dynamast} changes which replica is the primary as traffic
+shifts, which is our cheapest action. Lion~\cite{lion2024} is the closest in intent. It arranges replicas so that one
+node holds every partition a transaction touches, but its cost function has no
+distance term and it never splits a partition. GeoTP~\cite{geotp2025} accounts
+for distance and leaves the placement fixed.
+
+\textbf{Learned placement.} RLRP~\cite{lu2022rlrp} places replicas in an object
+store with a Deep Q-Network, for load fairness within one cluster. Others learn
+how to partition cloud tables~\cite{hilprecht2020partitioning}, assign
+shards~\cite{eldeeb2022neuroshard}, or place replicas across edge and cloud
+nodes~\cite{zheng2024replica}. Mahmoud et al.~\cite{mahmoud2025rlfawm} are the
+closest in problem statement and use tabular Q-learning over given fragments.
+Our searches found no paper that learns fragmentation and geographic placement
+together for transactional workloads, although they reached IEEE Xplore and the
+ACM Digital Library only through other indexes.
+
+\textbf{Learning from look-ahead.} Our second agent follows
+AggreVaTe~\cite{ross2014aggrevate}, which learns the cost-to-go of each action
+under an expert. Expert iteration~\cite{anthony2017thinking} also strengthens
+the expert with what was learned, a step we do not take.

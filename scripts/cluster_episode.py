@@ -5,7 +5,7 @@ The same policies as the simulator's evaluation, on CockroachDB: static
 traffic-following heuristic, unchanged), lion (the Lion-style co-location
 rebalancer, unchanged), crdb (never acts, with CockroachDB's own lease and
 replica rebalancing switched back on: what the database does by itself,
-ADR-0021), aware (the cost-aware lease rule), lookahead or adaptive (look-ahead
+ADR-0021), aware (the cost-aware lease rule), lookahead, adaptive or both (look-ahead
 agents), dqn1 to dqn4 (the published learner seeds), or agent (a saved model, loaded with
 the simulator's own spaces and selection rule). One row per step: the action,
 the executor's outcome, measured latency, data moved, imbalance, reward, and
@@ -41,10 +41,11 @@ from fragalloc.policies import CostAwarePolicy, FollowTrafficPolicy, LionStylePo
 RESULTS = Path(__file__).resolve().parent.parent / "results"
 #: Look-ahead agents stored in the repository.
 LOOKAHEAD_WEIGHTS = {"lookahead": RESULTS / "recorded" / "lookahead-v4.npz",
-                     "adaptive": RESULTS / "recorded" / "lookahead-adaptive.npz"}
+                     "adaptive": RESULTS / "recorded" / "lookahead-adaptive.npz",
+                     "both": RESULTS / "recorded" / "lookahead-both.npz"}
 #: The cost-aware rule at the horizon chosen on validation seeds for volatility
-#: 4 and for volatility 1 (docs/results-log.md).
-AWARE_HORIZON = {"aware": 0.25, "aware32": 32}
+#: 4, for volatility 1 and for the recorded page views (docs/results-log.md).
+AWARE_HORIZON = {"aware": 0.25, "aware32": 32, "aware8s": 8}   # s: may split
 #: The four published DQN learner seeds, so one job can run them all.
 PUBLISHED_AGENTS = {f"dqn{i}": f"archive/{run}/*/best_model.zip" for i, run in
                     enumerate((43674067630, 44223156822, 44223258603, 44223466130), 1)}
@@ -83,7 +84,8 @@ def chooser(name: str, env: ClusterFragAllocEnv, model_path: str | None, seed: i
             catalog=env.catalog, generator=env.generator,
             last=SimpleNamespace(window=env._window)))
     if name in AWARE_HORIZON:
-        aware = CostAwarePolicy(space, horizon=AWARE_HORIZON[name])
+        aware = CostAwarePolicy(space, horizon=AWARE_HORIZON[name],
+                                allow_split=name.endswith("s"))
         return lambda obs: aware.act(simulator_view(env))
     if name.removesuffix("-nosplit") in LOOKAHEAD_WEIGHTS:
         from fragalloc.agent.lookahead import LookaheadPolicy
@@ -108,7 +110,7 @@ def chooser(name: str, env: ClusterFragAllocEnv, model_path: str | None, seed: i
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--policy", choices=("static", "random", "follow", "lion", "crdb", *AWARE_HORIZON,
-                                         "adaptive-nosplit", *LOOKAHEAD_WEIGHTS, *PUBLISHED_AGENTS, "agent"),
+                                         "adaptive-nosplit", "both-nosplit", *LOOKAHEAD_WEIGHTS, *PUBLISHED_AGENTS, "agent"),
                     default="static")
     ap.add_argument("--model", default=None)
     ap.add_argument("--seed", type=int, default=2000, help="workload seed (held-out range)")
@@ -119,6 +121,8 @@ def main() -> int:
     ap.add_argument("--read-consistency", choices=("primary_only", "nearest_replica"),
                     default=None)
     ap.add_argument("--volatility", type=float, default=None)
+    ap.add_argument("--trace", default="",
+                    help="recorded demand to replay (src/fragalloc/trace.py); the seed picks the episode")
     ap.add_argument("--refusal-wait", type=int, default=0,
                     help="windows for which a refused action is not tried again (0: no memory)")
     ap.add_argument("--wake-tries", type=int, default=0,
@@ -136,6 +140,9 @@ def main() -> int:
         cfg = cfg.evolve(cost=replace(cfg.cost, read_consistency=args.read_consistency))
     if args.volatility is not None:
         cfg = cfg.evolve(workload=replace(cfg.workload, volatility=args.volatility))
+
+    if args.trace:
+        cfg = cfg.evolve(workload=replace(cfg.workload, trace=args.trace))
 
     sql = PsycopgSql.connect(port=args.port)
     stores = resolve_stores(sql, cfg.topology.region_names)
@@ -202,6 +209,7 @@ def main() -> int:
     summary = {
         "policy": args.policy, "refusal_wait": args.refusal_wait,
         "wake_tries": args.wake_tries,
+        "trace": Path(args.trace).stem,
         "volatility": cfg.workload.volatility, "seed": args.seed, "steps": len(rows),
         "mean_latency_ms": statistics.fmean(r["mean_ms"] for r in rows),
         "gb_moved_total": sum(r["gb_moved"] for r in rows),

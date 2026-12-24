@@ -44,7 +44,7 @@ def rollout_horizon(volatility: float) -> float:
 
 
 def collect_worker(job) -> list[tuple]:
-    worker, n_states, windows, volatility, policy_path, seed, plan, trace = job
+    worker, n_states, windows, volatility, policy_path, seed, trace, plan = job
     rng = np.random.default_rng((seed, worker))
     adaptive = volatility is None
     policy = LookaheadPolicy.load(policy_path) if policy_path else LookaheadPolicy([], 0.0)
@@ -91,8 +91,7 @@ def collect_worker(job) -> list[tuple]:
 
 def collect(args) -> None:
     n = args.workers
-    jobs = [(k, -(-args.states // n), args.windows, None if args.adaptive else args.volatility,
-             args.policy, args.seed, args.plan, args.trace)
+    jobs = [(k, -(-args.states // n), args.windows, None if args.adaptive else args.volatility, args.policy, args.seed, args.trace, args.plan)
             for k in range(n)]
     with mp.Pool(n) as pool:
         data = sum(pool.map(collect_worker, jobs), [])
@@ -184,9 +183,9 @@ if __name__ == "__main__":
     c.add_argument("--volatility", type=float, default=4.0)
     c.add_argument("--adaptive", action="store_true",
                    help="draw volatility (0.4 to 5) and migration weight (0.1 to 1.5) per episode")
+    c.add_argument("--trace", default=None, help="replay this recorded workload (fragalloc.trace)")
     c.add_argument("--plan", action="store_true",
                    help="add what each action saves on a demand forecast (needs --adaptive)")
-    c.add_argument("--trace", default=None, help="replay this recorded workload (fragalloc.trace)")
     c.add_argument("--policy", default=None, help="agent .npz that drives the episodes")
     c.add_argument("--seed", type=int, default=0)
     c.add_argument("--workers", type=int, default=mp.cpu_count())

@@ -478,7 +478,7 @@ from each job summary.
   On these numbers it does not.
 - **Training has plateaued, not under-run.** Held-out latency sits between
   about 160 and 190 ms from step 50,000 to 1,000,000 with no downward trend,
-  and the best checkpoint fell at steps 60,000, 110,000 and 170,000 in three
+  and the best checkpoint fell at steps 60,000, 110,000 and 170,000 in four
   of four runs. More steps are not the lever. The best checkpoint is chosen
   on three evaluation episodes, so the choice itself is noisy.
 - 0.0% inapplicable actions on all four (masking); "Nothing" at most 1.2%.
@@ -1026,7 +1026,7 @@ kept outside the repository.
 
 ## The look-ahead agent and the cost-aware rule on CockroachDB (22 December 2026)
 
-Workload seeds 2000 to 2003, 200 windows each, volatility 4, w = 0.30, all three
+Workload seeds 2000 to 2003, 200 windows each, volatility 4, w = 0.30, all four
 policies in the same job. Actions runs 51146354318, 51146360851, 51146366927
 and 51146372612. No step was suspect or divergent.
 
@@ -1292,7 +1292,7 @@ Plan. The 32 test weeks (October 2024 to December 2026) have not been looked at.
 Tuning and any retraining use March to September 2024 only. The unchanged agent is
 tested and reported whatever else is tried, next to any retrained one.
 
-Retraining, planned before any of it was run: the agent's recipe is kept, and three
+Retraining, planned before any of it was run: the agent's recipe is kept, and four
 rounds of 8,000 labeled states each from 75 training episodes (2 March to 6 August
 2024) are added to the 32,000 synthetic states of `rep2`. The rollout rule uses
 horizon 12, best of eight on validation weeks (8 August to 26 September 2024). The
@@ -1310,14 +1310,111 @@ Mean cost, CockroachDB's own lease settings:
 | Volatility 1, with the check | 1.321 | 1.492 | 1.471 | 2.301 |
 | Volatility 1, unchanged | 1.299 | 1.489 | 1.475 | |
 | Volatility 4, with the check | 1.674 | 1.752 | 2.001 | 2.281 |
-| Volatility 4, unchanged | 1.829 | 1.805 (7 seeds) | 1.999 | |
+| Volatility 4, unchanged | 1.829 | 1.798 | 1.999 | |
 
 - Volatility 1: refusals are rare. The agent beats both rules with the check
   (-0.150 [-0.235, -0.050] against follow, 7 of 8 seeds) and without it.
 - Volatility 4 with the check: below follow on 8 of 8 (-0.326 [-0.395, -0.243]) and
   below the rule on 7 of 8, but that interval includes zero (-0.078 [-0.185, 0.010]).
 - Volatility 4 without the check: the agent has 63 of 200 actions refused on average
-  and is level with the rule (+0.004 [-0.072, 0.078], 7 seeds).
+  and is level with the rule (+0.031 [-0.052, 0.114], lower on 4 of 8).
 - The check lowers the agent's cost by 0.154 [0.031, 0.294] there.
 - One episode (rule, unchanged, volatility 4, seed 5002) stopped while the harness
-  placed the starting shards ("already has a VOTER_FULL") and is rerun alone.
+  placed the starting shards ("already has a VOTER_FULL"). It was rerun alone on 24
+  December (run 51475697588) and is included above.
+
+## The retrained agent's setting, fixed before its test (24 December 2026)
+
+`results/recorded/lookahead-both.npz`: the networks of training rounds 3 and 4, margin 0,
+`margin_per_shift` 0.35. Six settings were tried. The one chosen has the lowest sum of
+the validation-week cost and the mean synthetic cost over the four volatilities (seeds
+1000 to 1015), the two workloads weighted equally:
+
+| margin, per shift | page views, 8 validation weeks | synthetic 0.5 / 1 / 2 / 4 |
+|---|---|---|
+| 0, 0 | 1.178 | 1.128 / 1.251 / 1.471 / 1.525 |
+| 0.05, 0 | 1.200 | 1.132 / 1.233 / 1.462 / 1.482 |
+| 0.1, 0 | 1.216 | 1.130 / 1.218 / 1.446 / 1.477 |
+| **0, 0.35** | **1.215** | **1.133 / 1.214 / 1.407 / 1.402** |
+| 0, 0.7 | 1.246 | 1.133 / 1.205 / 1.350 / 1.369 |
+| 0, 1.0 | 1.286 | 1.156 / 1.209 / 1.327 / 1.361 |
+
+On the same weeks the tuned splitting rule (horizon 8) costs 1.217 and the agent before
+retraining 1.429. So retraining closes the gap to the rule and is not expected to open
+a clear lead, and it costs something on synthetic workloads that change quickly.
+
+The one test, 32 later weeks: static, follow, lion, `aware8s`, `aware8`, the agent
+before retraining and the retrained agent, each agent also with splits blocked. The
+main comparison is the retrained agent against `aware8s`. Then the two agents and the
+tuned rules on synthetic seeds 8000 to 8031 at four volatilities. Nothing is changed
+after this.
+
+## The page-view test: the retrained agent beats the tuned rule, narrowly (24 December 2026)
+
+`results/recorded/pageviews-test.csv`, simulator, 32 weeks (October 2024 to December
+2026), run once with everything fixed above. Cost at w = 0.30:
+
+| static | Lion-style | agent before retraining (splits blocked) | follow | rule, no splits | rule with splits | retrained agent (splits blocked) |
+|---|---|---|---|---|---|---|
+| 1.640 | 1.591 | 1.360 (1.335) | 1.317 | 1.264 | 1.192 | **1.176** (1.229) |
+
+Differences, 95% paired bootstrap interval:
+- Retrained agent minus the tuned splitting rule: -0.017 [-0.026, -0.008], lower on 24 of
+  32 weeks. Real, but only 1.4%.
+- Minus follow: -0.141 [-0.161, -0.123], 32 of 32. Minus the agent before retraining:
+  -0.185 [-0.199, -0.171], 32 of 32.
+- Allowing splits lowers the retrained agent's cost by 0.053 [0.038, 0.069] and the
+  rule's by 0.072 [0.052, 0.092].
+- The agent before retraining is worse than follow (+0.044 [0.026, 0.061]). An agent
+  trained on the synthetic workload alone did not carry over to real traffic.
+
+## Plan for page views on CockroachDB, written before it was run (24 December 2026)
+
+Every fourth test week (`results/recorded/wikipedia-hours-test8.npz`, episodes 0 to 7),
+default lease settings, refused actions held back for eight windows. Policies: static,
+follow, `aware8s`, the retrained agent, the same with splits blocked, and the agent
+before retraining. Main comparison: retrained agent against `aware8s`. With eight weeks
+and a simulator gap of 0.017, a clear answer there is unlikely; it is reported either way.
+
+## What the page-view training costs on synthetic workloads (24 December 2026)
+
+`results/recorded/retrained-synthetic-test.csv`, simulator, seeds 8000 to 8031, run once.
+The tuned rule at volatility 0.5 was first run at horizon 32 by mistake; the chosen
+horizon is 16 (as in the tests of 23 December) and is what the table gives.
+
+| Volatility | tuned rule | agent before retraining | retrained | retrained minus rule |
+|---|---|---|---|---|
+| 0.5 | 1.175 | 1.142 | 1.132 | -0.043 [-0.056, -0.031] |
+| 1 | 1.290 | 1.199 | 1.209 | -0.081 [-0.097, -0.065] |
+| 2 | 1.407 | 1.351 | 1.402 | -0.005 [-0.025, 0.015] |
+| 4 | 1.419 | 1.371 | 1.422 | +0.003 [-0.014, 0.019] |
+
+The retrained agent keeps its lead when demand drifts slowly and loses it at
+volatilities 2 and 4, where it ties with the tuned rule and is 0.051 worse than the
+agent before retraining. It is the one agent of the two that is never worse than a
+rule tuned for the condition; the price is the lead on fast synthetic workloads.
+
+## Score loop: how it works and what it chose, with the plan for its one test (24 December 2026)
+
+`scripts/score_agent.py` scores an agent on latency, accuracy (the share of the best
+action's true saving that it captures), fragmentation (what being allowed to split is
+worth) and speed (time per decision). `scripts/hill_climb.py` changes one setting at a
+time and keeps a change only if the score rises and cost does not, on seeds 20100 to
+20115 and then again on 1000 to 1015. Cost must also not rise on recorded page views
+(16 tuning episodes).
+
+It stopped after 28 rounds, when every single change from the best was refused. Two were
+kept (`results/recorded/hillclimb-rounds.csv`):
+1. Half of the networks replaced by three that also see each action's saving on a demand
+   forecast (`src/fragalloc/forecast.py`). Cost -0.0065 on the climb seeds, -0.0094 on the
+   check seeds.
+2. `margin_per_shift` 0.7 to 0.6. Cost -0.0007 on both, which is within noise.
+
+Networks trained with the forecast alone were refused: their choices were more accurate
+but their cost was higher.
+
+**Plan, written before the test.** The winner, `results/recorded/lookahead-climbed.npz`,
+against `lookahead-adaptive.npz` on seeds 7000 to 7031 at volatility 0.5, 1, 2 and 4, run
+once. Main comparison: mean cost over all four, paired by seed. The four parts of the
+score are reported beside it. Nothing is changed afterwards, whichever way it falls.
+The check seeds took part in the choice, so their gain is expected to shrink.
