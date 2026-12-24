@@ -1299,3 +1299,25 @@ horizon 12, best of eight on validation weeks (8 August to 26 September 2024). T
 margin is chosen on those weeks together with synthetic seeds 1000 to 1015. One agent
 serves both workloads. It is then tested once on the 32 test weeks, and on fresh
 synthetic seeds to see what the added data cost there.
+
+## The default-setting comparison (23 December 2026)
+
+Planned above; `results/recorded/cluster-default.csv`, 32 jobs, seeds 5000 to 5007.
+Mean cost, CockroachDB's own lease settings:
+
+| | agent | rule | follow | static |
+|---|---|---|---|---|
+| Volatility 1, with the check | 1.321 | 1.492 | 1.471 | 2.301 |
+| Volatility 1, unchanged | 1.299 | 1.489 | 1.475 | |
+| Volatility 4, with the check | 1.674 | 1.752 | 2.001 | 2.281 |
+| Volatility 4, unchanged | 1.829 | 1.805 (7 seeds) | 1.999 | |
+
+- Volatility 1: refusals are rare. The agent beats both rules with the check
+  (-0.150 [-0.235, -0.050] against follow, 7 of 8 seeds) and without it.
+- Volatility 4 with the check: below follow on 8 of 8 (-0.326 [-0.395, -0.243]) and
+  below the rule on 7 of 8, but that interval includes zero (-0.078 [-0.185, 0.010]).
+- Volatility 4 without the check: the agent has 63 of 200 actions refused on average
+  and is level with the rule (+0.004 [-0.072, 0.078], 7 seeds).
+- The check lowers the agent's cost by 0.154 [0.031, 0.294] there.
+- One episode (rule, unchanged, volatility 4, seed 5002) stopped while the harness
+  placed the starting shards ("already has a VOTER_FULL") and is rerun alone.
