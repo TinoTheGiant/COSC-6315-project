@@ -1418,3 +1418,25 @@ against `lookahead-adaptive.npz` on seeds 7000 to 7031 at volatility 0.5, 1, 2 a
 once. Main comparison: mean cost over all four, paired by seed. The four parts of the
 score are reported beside it. Nothing is changed afterwards, whichever way it falls.
 The check seeds took part in the choice, so their gain is expected to shrink.
+
+## The climbed agent's test: a small, confirmed gain (24 December 2026)
+
+`results/recorded/climbed-test.csv`, simulator, seeds 7000 to 7031, run once as planned.
+
+| | Cost | Latency (ms) | Accuracy | Worth of splitting | Decision (ms) | Score |
+|---|---|---|---|---|---|---|
+| Adaptive agent | 1.275 | 115.1 | 17.4% | 3.6% | 8.8 | 100 |
+| Climbed agent | 1.264 | 114.4 | 22.7% | 4.2% | 25.9 | 107.2 |
+
+- **Cost:** -0.0105 [-0.0146, -0.0061], or 0.8%, lower on 26 of 32 seeds.
+- **By volatility:** -0.004 [-0.012, 0.003] at 0.5, -0.014 [-0.020, -0.008] at 1,
+  -0.014 [-0.023, -0.005] at 2, -0.010 [-0.019, -0.001] at 4. No clear gain at 0.5.
+- **Latency:** -0.63 ms [-1.04, -0.19]. **Data moved:** -19 GB [-30, -9] per episode.
+- **Speed is the price:** a decision takes three times as long, because each action is
+  also played forward on the forecast. Pricing all moves at once had first cut the
+  adaptive agent's decision from 84 to about 9 ms, so both are faster than before.
+
+Limits: simulator only, synthetic workloads only, one training of the forecast networks.
+It was not compared with the agent retrained on page views (`lookahead-both.npz`), and
+on the page-view tuning episodes it is still well behind the tuned rule (1.39 against
+1.22), so it does not replace that agent there.
