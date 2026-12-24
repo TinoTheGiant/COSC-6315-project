@@ -1,0 +1,58 @@
+% Reinforcement Learning for Dynamic Data Fragmentation and Allocation.
+% MCNA 2027 submission, student paper: at most 6 pages, IEEE conference template
+% unaltered, no page numbers, headers or footers.
+%
+% Build from paper/:  pdflatex mcna/main && bibtex main && pdflatex mcna/main (twice)
+% Numbers: results/recorded/ (adaptive-test, repeat-trainings-test, no-split-test,
+% cluster-wide, cluster-default, cluster-eval, lion-random-test, wikipedia-*).
+
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{url}
+\graphicspath{{figures/mcna/}}
+
+\begin{document}
+
+\title{Reinforcement Learning for Dynamic Data\\Fragmentation and Allocation}
+
+\author{\IEEEauthorblockN{Tino Kaseke}
+\IEEEauthorblockA{\textit{Department of Computer Science} \\
+\textit{University of Texas Permian Basin}\\
+Odessa, Texas, USA \\
+kaseke\_t87479@utpb.edu}}
+
+\maketitle
+
+\begin{abstract}
+\input{mcna/sections/abstract}
+\end{abstract}
+
+\begin{IEEEkeywords}
+distributed databases, data placement, fragmentation, replica allocation,
+reinforcement learning, geo-distribution
+\end{IEEEkeywords}
+
+\input{mcna/sections/1-introduction}
+\input{mcna/sections/2-related}
+\input{mcna/sections/3-method}
+\input{mcna/sections/4-evaluation}
+\input{mcna/sections/5-conclusion}
+
+\section*{Acknowledgment}
+
+The author used Claude (Anthropic), an AI assistant, to write and extend the
+simulator, agent and cluster code, to help run the experiments, to search for
+related work, and to draft and revise all sections, tables and figures. The
+author designed the study, reviewed the code and text, and takes full
+responsibility for the paper.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
