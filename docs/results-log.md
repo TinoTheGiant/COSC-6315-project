@@ -1347,3 +1347,30 @@ before retraining and the retrained agent, each agent also with splits blocked. 
 main comparison is the retrained agent against `aware8s`. Then the two agents and the
 tuned rules on synthetic seeds 8000 to 8031 at four volatilities. Nothing is changed
 after this.
+
+## The page-view test: the retrained agent beats the tuned rule, narrowly (24 December 2026)
+
+`results/recorded/pageviews-test.csv`, simulator, 32 weeks (October 2024 to December
+2026), run once with everything fixed above. Cost at w = 0.30:
+
+| static | Lion-style | agent before retraining (splits blocked) | follow | rule, no splits | rule with splits | retrained agent (splits blocked) |
+|---|---|---|---|---|---|---|
+| 1.640 | 1.591 | 1.360 (1.335) | 1.317 | 1.264 | 1.192 | **1.176** (1.229) |
+
+Differences, 95% paired bootstrap interval:
+- Retrained agent minus the tuned splitting rule: -0.017 [-0.026, -0.008], lower on 24 of
+  32 weeks. Real, but only 1.4%.
+- Minus follow: -0.141 [-0.161, -0.123], 32 of 32. Minus the agent before retraining:
+  -0.185 [-0.199, -0.171], 32 of 32.
+- Allowing splits lowers the retrained agent's cost by 0.053 [0.038, 0.069] and the
+  rule's by 0.072 [0.052, 0.092].
+- The agent before retraining is worse than follow (+0.044 [0.026, 0.061]). An agent
+  trained on the synthetic workload alone did not carry over to real traffic.
+
+## Plan for page views on CockroachDB, written before it was run (24 December 2026)
+
+Every fourth test week (`results/recorded/wikipedia-hours-test8.npz`, episodes 0 to 7),
+default lease settings, refused actions held back for eight windows. Policies: static,
+follow, `aware8s`, the retrained agent, the same with splits blocked, and the agent
+before retraining. Main comparison: retrained agent against `aware8s`. With eight weeks
+and a simulator gap of 0.017, a clear answer there is unlikely; it is reported either way.
