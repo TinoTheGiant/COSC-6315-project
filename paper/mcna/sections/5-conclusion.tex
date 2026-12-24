@@ -25,8 +25,8 @@ better actions exist in hindsight, but not that our features can predict them.
 
 We asked whether a learned policy can place and split the shards of a
 geo-distributed database better than a rule. A Deep Q-Network could not. An agent
-trained by look-ahead could, by 3 to 9\% on synthetic demand and by 1.4\% on recorded
-page views, and only once it had been trained on demand of the same kind.
+trained by look-ahead could, by 3 to 9\% on synthetic demand in the simulator. On
+recorded page views it won by 1.4\% in the simulator and 3.7\% on CockroachDB, and only once it had been trained on demand of the same kind.
 Fragmentation and allocation are worth deciding together when demand moves slowly
 enough for a split to pay back. The larger lesson concerns the comparison. In all
 but one of the conditions tested in the simulator, most of the gain over following

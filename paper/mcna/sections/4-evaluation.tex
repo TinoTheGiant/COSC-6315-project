@@ -5,6 +5,15 @@ once. Tuning and validation used other workload seeds, or, for page views,
 earlier weeks. Intervals are 95\% percentile bootstrap intervals over the paired
 differences between workloads.
 
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{cluster-seeds.pdf}
+\caption{Objective cost on CockroachDB with its default lease settings, one group of
+points per workload. In the right panel the look-ahead agent is the retrained one.
+Static hashing is not shown.}
+\label{fig:seeds}
+\end{figure*}
+
 \subsection{Is there anything to learn?}
 
 Two checks came first. On the cluster we ran the same 200 transactions with the
@@ -101,14 +110,6 @@ policy leaves a refused shard alone for eight windows. The check applies to ever
 policy that moves data. In the second, leader fortification is switched off, after
 which nothing was refused.
 
-\begin{figure}[t]
-\centering
-\includegraphics[width=\columnwidth]{cluster-seeds.pdf}
-\caption{Objective cost on CockroachDB for each of the eight synthetic workloads,
-default lease settings. Static hashing lies above the range shown.}
-\label{fig:seeds}
-\end{figure}
-
 Table~\ref{tab:cluster} and Fig.~\ref{fig:seeds} give the result. At volatility 1
 the look-ahead agent is ahead in both settings. By default its cost is 0.150 below
 follow traffic, the better of the two rules there ([0.050, 0.235]), and lower on
@@ -135,20 +136,20 @@ cost stayed within 2\% of static hashing (2.279 against 2.243).
 \caption{Objective cost on Wikipedia page views. Simulator: 32 test periods. Cluster: eight of them, default lease settings, refused moves held back.}
 \label{tab:views}
 \centering
-\setlength{\tabcolsep}{4.5pt}
+\setlength{\tabcolsep}{4pt}
 \begin{tabular}{lrrrr}
 \toprule
  & \multicolumn{3}{c}{Simulator} & Cluster \\
 Policy & Cost & ms & GB & Cost \\
 \midrule
-Retrained agent      & \textbf{1.176} & 107.0 & 55  & CLUSTERBOTH \\
-\quad splits blocked & 1.229 & 111.8 & 56  & CLUSTERNOSPLIT \\
-Cost-aware rule, tuned & 1.192 & 108.8 & 73  & CLUSTERRULE \\
+Retrained agent      & \textbf{1.176} & 107.0 & 55  & \textbf{1.318} \\
+\quad splits blocked & 1.229 & 111.8 & 56  & 1.453 \\
+Cost-aware rule, tuned & 1.192 & 108.8 & 73  & 1.369 \\
 \quad without splits & 1.264 & 115.2 & 89  & -- \\
-Follow traffic       & 1.317 & 116.8 & 346 & CLUSTERFOLLOW \\
-Agent, synthetic training only & 1.360 & 127.1 & 46  & CLUSTEROLD \\
+Follow traffic       & 1.317 & 116.8 & 346 & 1.55? \\
+Agent before retraining & 1.360 & 127.1 & 46  & 1.629 \\
 Lion-style           & 1.591 & 145.6 & 28  & -- \\
-Static hash          & 1.640 & 161.9 & 0   & CLUSTERSTATIC \\
+Static hash          & 1.640 & 161.9 & 0   & 1.823 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -176,4 +177,11 @@ the retrained agent still beats the tuned rule at volatilities 0.5 and 1, by 0.0
 ($-0.005$ and $+0.003$, both intervals including zero) and costs 0.051 more than
 the agent trained on synthetic demand alone.
 
-CLUSTERTEXT
+\textbf{The order holds on CockroachDB.} We replayed every fourth test period on the
+cluster with its default lease settings (Table~\ref{tab:views} and the right panel of
+Fig.~\ref{fig:seeds}). The retrained agent costs 0.051 less than the tuned rule
+([0.015, 0.085]) and is lower on seven of the eight periods. Its lead is wider than in
+the simulator, where it is 0.034 on the same eight. With splits blocked it costs 0.135
+more ([0.069, 0.196]). The agent trained on synthetic demand alone is again worse than
+the rule, on all eight. CockroachDB refused only two of the retrained agent's 200
+actions on average, so the refusals seen at volatility 4 are not a general obstacle.

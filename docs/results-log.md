@@ -1393,3 +1393,21 @@ The retrained agent keeps its lead when demand drifts slowly and loses it at
 volatilities 2 and 4, where it ties with the tuned rule and is 0.051 worse than the
 agent before retraining. It is the one agent of the two that is never worse than a
 rule tuned for the condition; the price is the lead on fast synthetic workloads.
+
+## Page views on CockroachDB: the retrained agent beats the tuned rule (24 December 2026)
+
+`results/recorded/cluster-pageviews.csv`, eight test periods, default lease settings,
+refused actions held back for eight windows, as planned above.
+
+| | retrained agent | splits blocked | rule `aware8s` | agent before retraining | static |
+|---|---|---|---|---|---|
+| cost | 1.318 | 1.453 | 1.369 | 1.629 | 1.823 |
+
+- Retrained agent minus the rule: -0.051 [-0.085, -0.015], lower on 7 of 8 (simulator,
+  same eight periods: -0.033, 7 of 8).
+- Splits allowed minus blocked: -0.135 [-0.196, -0.069], 7 of 8.
+- Agent before retraining minus the rule: +0.260 [0.224, 0.305], 0 of 8.
+- Refusals average 2 per 200 actions for the retrained agent and the rule, 9 for the
+  agent before retraining. Latency is 13 to 21% above the simulator.
+- The follow episode on period 6 failed while the harness placed the starting shards
+  (a lease did not settle) and was run again alone (run 51514297273).
