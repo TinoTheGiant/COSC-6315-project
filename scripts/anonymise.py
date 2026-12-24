@@ -7,7 +7,8 @@ Copies the files git tracks into OUTDIR, minus material that identifies the
 author or the course and is not needed to check the paper, rewrites
 identifying strings in text files, and then scans every copied file, text and
 binary, for the identifiers. It exits non-zero, and prints each hit, if any
-survive. Run it on the commit that is submitted; the zip it writes is what
+survive. OUTDIR must be new or empty, and OUTDIR.zip must not exist: the script
+never deletes or overwrites anything. Run it on the commit that is submitted; the zip it writes is what
 goes to anonymous.4open.science or the submission system.
 
 The scan is the check. A rewrite rule that misses a spelling is caught by the
@@ -91,9 +92,25 @@ def rewrite(text: str) -> str:
     return text
 
 
+def archive_path(outdir: Path) -> Path:
+    return outdir.with_name(outdir.name + ".zip")
+
+
+def check_output(outdir: Path) -> None:
+    """Refuse a target that holds anything, so a mistyped path costs nothing."""
+    if outdir.exists() and not outdir.is_dir():
+        raise SystemExit(f"refusing to write: {outdir} is a file, not a folder")
+    if outdir.is_dir() and any(outdir.iterdir()):
+        raise SystemExit(f"refusing to write: {outdir} is not empty. "
+                         "Give a new folder, or delete that one yourself.")
+    archive = archive_path(outdir)
+    if archive.exists():
+        raise SystemExit(f"refusing to write: {archive} already exists. "
+                         "Give a new folder name, or delete that file yourself.")
+
+
 def build(outdir: Path) -> list[str]:
-    if outdir.exists():
-        shutil.rmtree(outdir)
+    check_output(outdir)
     copied = []
     for rel in tracked_files():
         if excluded(rel):

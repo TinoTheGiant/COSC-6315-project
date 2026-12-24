@@ -23,8 +23,8 @@ services:
     volumes:
       - node0-data:/cockroach/data
     ports:
-      - "26257:26257"
-      - "8080:8080"
+      - "127.0.0.1:26257:26257"
+      - "127.0.0.1:8080:8080"
     networks:
       crdb:
         ipv4_address: 172.28.0.11
@@ -49,8 +49,8 @@ services:
     volumes:
       - node1-data:/cockroach/data
     ports:
-      - "26258:26257"
-      - "8081:8080"
+      - "127.0.0.1:26258:26257"
+      - "127.0.0.1:8081:8080"
     networks:
       crdb:
         ipv4_address: 172.28.0.12
@@ -75,8 +75,8 @@ services:
     volumes:
       - node2-data:/cockroach/data
     ports:
-      - "26259:26257"
-      - "8082:8080"
+      - "127.0.0.1:26259:26257"
+      - "127.0.0.1:8082:8080"
     networks:
       crdb:
         ipv4_address: 172.28.0.13
@@ -101,8 +101,8 @@ services:
     volumes:
       - node3-data:/cockroach/data
     ports:
-      - "26260:26257"
-      - "8083:8080"
+      - "127.0.0.1:26260:26257"
+      - "127.0.0.1:8083:8080"
     networks:
       crdb:
         ipv4_address: 172.28.0.14
@@ -127,8 +127,8 @@ services:
     volumes:
       - node4-data:/cockroach/data
     ports:
-      - "26261:26257"
-      - "8084:8080"
+      - "127.0.0.1:26261:26257"
+      - "127.0.0.1:8084:8080"
     networks:
       crdb:
         ipv4_address: 172.28.0.15
@@ -153,8 +153,8 @@ services:
     volumes:
       - node5-data:/cockroach/data
     ports:
-      - "26262:26257"
-      - "8085:8080"
+      - "127.0.0.1:26262:26257"
+      - "127.0.0.1:8085:8080"
     networks:
       crdb:
         ipv4_address: 172.28.0.16

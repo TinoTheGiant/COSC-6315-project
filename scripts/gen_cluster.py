@@ -24,6 +24,9 @@ BASE_IP = "172.28.0."
 FIRST_OCTET = 11          # node i lives at 172.28.0.(11 + i)
 SQL_PORT = 26257
 HTTP_PORT = 8080
+# The nodes run without passwords, so publish their ports to this machine only.
+# A bare "26257:26257" would offer root access to the whole local network.
+PUBLISH_IP = "127.0.0.1"
 
 
 def node_ip(i: int) -> str:
@@ -72,8 +75,8 @@ def build(n_regions: int, cache: str, sql_mem: str) -> str:
             "    volumes:",
             f"      - node{i}-data:/cockroach/data",
             "    ports:",
-            f"      - \"{SQL_PORT + i}:{SQL_PORT}\"",
-            f"      - \"{HTTP_PORT + i}:{HTTP_PORT}\"",
+            f"      - \"{PUBLISH_IP}:{SQL_PORT + i}:{SQL_PORT}\"",
+            f"      - \"{PUBLISH_IP}:{HTTP_PORT + i}:{HTTP_PORT}\"",
             "    networks:",
             "      crdb:",
             f"        ipv4_address: {node_ip(i)}",
