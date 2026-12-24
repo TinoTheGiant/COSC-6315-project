@@ -5,6 +5,19 @@ once. Tuning and validation used other workload seeds, or, for page views,
 earlier weeks. Intervals are 95\% percentile bootstrap intervals over the paired
 differences between workloads.
 
+\subsection{Is there anything to learn?}
+
+Two checks came first. On the cluster we ran the same 200 transactions with the
+leaseholders of the keys gathered in the issuing region and again with them spread
+over all regions. The median latency was 294\,ms in the first case and 1059\,ms in the
+second. Placement therefore changes latency on a real database by far more than the
+noise. In the simulator we compared follow traffic with an oracle that searches every
+assignment of primaries for the six initial shards in each window, moves data for
+free, and sees the demand in advance. The gap grows from 16.9\,ms at volatility 0.5 to
+20.4, 43.9 and 75.4\,ms at volatilities 1, 2 and 4 (eight workloads each). No real
+policy can close it, because a real policy pays for its moves and makes one at a time.
+It does show that the room for a better policy is largest when demand moves fast.
+
 \subsection{Synthetic workload in the simulator}
 
 \begin{table}[t]

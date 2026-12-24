@@ -9,11 +9,13 @@ optimization and cannot see where a request came from.
 \textbf{Adapting to the workload.} Schism~\cite{curino2010schism},
 E-Store~\cite{taft2014estore} and Clay~\cite{serafini2016clay} repartition from
 the observed workload, for clusters where distance is not a concern.
-Akkio~\cite{annamalai2018akkio}, SLOG~\cite{ren2019slog} and
+Atrey et al.~\cite{atrey2019unifying} solve placement and replication together for
+clouds in several regions. Akkio~\cite{annamalai2018akkio}, SLOG~\cite{ren2019slog} and
 Fluidity~\cite{kostler2023fluidity} place data by where it is accessed, and
 CockroachDB lets a developer declare locality in
 SQL~\cite{vanbenschoten2022multiregion}. None is presented as a learned policy.
-Lion~\cite{lion2024} is the closest in intent. It arranges replicas so that one
+DynaMast~\cite{abebe2020dynamast} changes which replica is the primary as traffic
+shifts, which is our cheapest action. Lion~\cite{lion2024} is the closest in intent. It arranges replicas so that one
 node holds every partition a transaction touches, but its cost function has no
 distance term and it never splits a partition. GeoTP~\cite{geotp2025} accounts
 for distance and leaves the placement fixed.
