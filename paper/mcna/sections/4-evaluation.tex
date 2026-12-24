@@ -115,3 +115,52 @@ Measured latency is 8 to 22\% above the simulator's for the same policy and
 workload. CockroachDB's own rebalancer, left to act at its default thresholds on
 four earlier workloads, moved no replicas and 2 to 15 leases per episode, and its
 cost stayed within 2\% of static hashing (2.279 against 2.243).
+
+\subsection{Recorded page views}\label{sec:pageviews}
+
+\begin{table}[t]
+\caption{Objective cost on Wikipedia page views. Simulator: 32 test periods. Cluster: eight of them, default lease settings, refused moves held back.}
+\label{tab:views}
+\centering
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lrrrr}
+\toprule
+ & \multicolumn{3}{c}{Simulator} & Cluster \\
+Policy & Cost & ms & GB & Cost \\
+\midrule
+Retrained agent      & \textbf{1.176} & 107.0 & 55  & CLUSTERBOTH \\
+\quad splits blocked & 1.229 & 111.8 & 56  & CLUSTERNOSPLIT \\
+Cost-aware rule, tuned & 1.192 & 108.8 & 73  & CLUSTERRULE \\
+\quad without splits & 1.264 & 115.2 & 89  & -- \\
+Follow traffic       & 1.317 & 116.8 & 346 & CLUSTERFOLLOW \\
+Agent, synthetic training only & 1.360 & 127.1 & 46  & CLUSTEROLD \\
+Lion-style           & 1.591 & 145.6 & 28  & -- \\
+Static hash          & 1.640 & 161.9 & 0   & CLUSTERSTATIC \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The test periods are 32 episodes of 200 hours between October 2024 and December
+2026, all later than the data used for tuning and training. Table~\ref{tab:views}
+gives the result.
+
+\textbf{Synthetic training alone does not transfer.} The agent trained only on
+synthetic demand costs more than follow traffic (0.044, [0.026, 0.061]), and
+blocking its splits makes it better, not worse. It reverses its own lease moves 55
+times per episode, against 12 for the tuned rule. Its lead on the synthetic
+workloads therefore says little about a workload of a different shape.
+
+\textbf{Training on earlier weeks repairs it.} The retrained agent has the lowest
+cost. It is 0.017 below the tuned rule ([0.008, 0.026]) and lower on 24 of the 32
+periods. The gain is statistically clear but is only 1.4\%. Against follow traffic
+it is 0.141 lower ([0.123, 0.161]) on all 32 periods. Splitting pays for both: it
+is worth 0.053 to the agent ([0.038, 0.069]) and 0.072 to the rule ([0.052,
+0.092]).
+
+\textbf{One agent for both workloads has a price.} On 32 further synthetic workloads
+the retrained agent still beats the tuned rule at volatilities 0.5 and 1, by 0.043
+([0.031, 0.056]) and 0.081 ([0.065, 0.097]). At 2 and 4 it is level with the rule
+($-0.005$ and $+0.003$, both intervals including zero) and costs 0.051 more than
+the agent trained on synthetic demand alone.
+
+CLUSTERTEXT

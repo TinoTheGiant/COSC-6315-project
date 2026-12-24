@@ -1310,17 +1310,18 @@ Mean cost, CockroachDB's own lease settings:
 | Volatility 1, with the check | 1.321 | 1.492 | 1.471 | 2.301 |
 | Volatility 1, unchanged | 1.299 | 1.489 | 1.475 | |
 | Volatility 4, with the check | 1.674 | 1.752 | 2.001 | 2.281 |
-| Volatility 4, unchanged | 1.829 | 1.805 (7 seeds) | 1.999 | |
+| Volatility 4, unchanged | 1.829 | 1.798 | 1.999 | |
 
 - Volatility 1: refusals are rare. The agent beats both rules with the check
   (-0.150 [-0.235, -0.050] against follow, 7 of 8 seeds) and without it.
 - Volatility 4 with the check: below follow on 8 of 8 (-0.326 [-0.395, -0.243]) and
   below the rule on 7 of 8, but that interval includes zero (-0.078 [-0.185, 0.010]).
 - Volatility 4 without the check: the agent has 63 of 200 actions refused on average
-  and is level with the rule (+0.004 [-0.072, 0.078], 7 seeds).
+  and is level with the rule (+0.031 [-0.052, 0.114], lower on 4 of 8).
 - The check lowers the agent's cost by 0.154 [0.031, 0.294] there.
 - One episode (rule, unchanged, volatility 4, seed 5002) stopped while the harness
-  placed the starting shards ("already has a VOTER_FULL") and is rerun alone.
+  placed the starting shards ("already has a VOTER_FULL"). It was rerun alone on 24
+  December (run 51475697588) and is included above.
 
 ## The retrained agent's setting, fixed before its test (24 December 2026)
 
@@ -1374,3 +1375,21 @@ default lease settings, refused actions held back for eight windows. Policies: s
 follow, `aware8s`, the retrained agent, the same with splits blocked, and the agent
 before retraining. Main comparison: retrained agent against `aware8s`. With eight weeks
 and a simulator gap of 0.017, a clear answer there is unlikely; it is reported either way.
+
+## What the page-view training costs on synthetic workloads (24 December 2026)
+
+`results/recorded/retrained-synthetic-test.csv`, simulator, seeds 8000 to 8031, run once.
+The tuned rule at volatility 0.5 was first run at horizon 32 by mistake; the chosen
+horizon is 16 (as in the tests of 23 December) and is what the table gives.
+
+| Volatility | tuned rule | agent before retraining | retrained | retrained minus rule |
+|---|---|---|---|---|
+| 0.5 | 1.175 | 1.142 | 1.132 | -0.043 [-0.056, -0.031] |
+| 1 | 1.290 | 1.199 | 1.209 | -0.081 [-0.097, -0.065] |
+| 2 | 1.407 | 1.351 | 1.402 | -0.005 [-0.025, 0.015] |
+| 4 | 1.419 | 1.371 | 1.422 | +0.003 [-0.014, 0.019] |
+
+The retrained agent keeps its lead when demand drifts slowly and loses it at
+volatilities 2 and 4, where it ties with the tuned rule and is 0.051 worse than the
+agent before retraining. It is the one agent of the two that is never worse than a
+rule tuned for the condition; the price is the lead on fast synthetic workloads.

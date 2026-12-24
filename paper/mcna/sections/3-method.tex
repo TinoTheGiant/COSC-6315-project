@@ -72,7 +72,7 @@ positive. A variant may also split a shard and relocate one half. We chose $h$
 and the variant for each condition on tuning workloads, so this rule is told how
 fast the workload changes. The learners are not. The selected values are 16
 windows with splits at volatility 0.5, and 32, 2 and 0.25 windows without splits
-at volatilities 1, 2 and 4. At $h=0.25$ it moves almost no data and mostly
+at volatilities 1, 2 and 4. For page views it is 8 windows with splits. At $h=0.25$ it moves almost no data and mostly
 changes which replica is the primary.
 
 \subsection{Learned policies}\label{sec:learned}
@@ -99,7 +99,10 @@ and how far demand has shifted. What it learns about one shard therefore applies
 to all. It was trained on 32{,}000 states with the volatility drawn between 0.4
 and 5, which it is never told. The agent averages six networks and copies or
 splits a shard only if the predicted saving exceeds a margin that grows with the
-recent shift in demand. Future windows are read when labels are made, never when
+recent shift in demand. A second version, the \emph{retrained} agent, adds 32{,}000
+states from 75 overlapping episodes of page views between March and August 2024 to the synthetic
+ones. Its margin was set on later weeks of 2024 and on synthetic tuning workloads
+together, so one agent serves both. Future windows are read when labels are made, never when
 the agent acts.
 
 \subsection{The cluster}

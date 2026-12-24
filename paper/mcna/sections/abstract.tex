@@ -1,1 +1,13 @@
-TBD
+A geo-distributed database must decide where to cut its data into shards and which
+region should hold each one. When demand moves between regions, a fixed choice becomes
+slow. We ask whether a learned policy can make both decisions together better than a
+simple rule. We compare policies in a simulator and on a six-node CockroachDB cluster
+with injected latency between regions, using synthetic demand and demand replayed from
+Wikipedia page views. The main baseline is a rule that prices data movement exactly as
+the learner does and is tuned for each condition. A Deep Q-Network loses to this rule.
+An agent trained by look-ahead in the simulator beats it by 3 to 9 percent on synthetic
+demand. It fails on page views until it is also trained on earlier weeks of them, and
+then beats the rule by 1.4 percent. Splitting shards lowers the cost when demand moves
+slowly and adds almost nothing when it moves fast. On CockroachDB the agent leads
+clearly under slow drift. Under fast drift its lead is clear only with one default lease
+setting turned off.

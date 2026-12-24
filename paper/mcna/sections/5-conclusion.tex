@@ -1,2 +1,34 @@
 \section{Limitations and Future Work}
-TBD
+
+All cluster nodes share one host, and the latency between regions is injected
+without jitter or loss. The cluster runs show how the policies compare on a real
+database. They do not show the size of the gain across real regions. They cover
+eight workloads per condition and one of the three trainings.
+
+The page views are recorded, but the hourly rhythm is an average applied to every
+country, and the writes and transactions follow the synthetic rules. A trace of a
+transactional service would be a stronger test.
+
+The cost-aware rule was tuned in the simulator. At volatility 1 on the cluster it
+does slightly worse than plain follow traffic, so a rule tuned on the database might
+do better than the one we report. The objective does not charge lease moves, and the
+simulator never refuses one.
+
+Three steps follow. The first is a deployment across real regions with a recorded
+transactional workload. The second is to charge for lease moves and to let the agent
+learn from the database itself, so that it meets refused moves in training. The third
+is to strengthen the look-ahead. In expert iteration~\cite{anthony2017thinking} the
+learned policy would take the rule's place in it. A pilot on 768 states showed that
+better actions exist in hindsight, but not that our features can predict them.
+
+\section{Conclusion}
+
+We asked whether a learned policy can place and split the shards of a
+geo-distributed database better than a rule. A Deep Q-Network could not. An agent
+trained by look-ahead could, by 3 to 9\% on synthetic demand and by 1.4\% on recorded
+page views, and only once it had been trained on demand of the same kind.
+Fragmentation and allocation are worth deciding together when demand moves slowly
+enough for a split to pay back. The larger lesson concerns the comparison. In all
+but one of the conditions tested in the simulator, most of the gain over following
+traffic comes from pricing the movement of data, and a rule can do that. A learned policy should be compared with such a rule before the learning
+is given the credit.
