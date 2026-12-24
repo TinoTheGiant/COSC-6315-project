@@ -1440,3 +1440,21 @@ Limits: simulator only, synthetic workloads only, one training of the forecast n
 It was not compared with the agent retrained on page views (`lookahead-both.npz`), and
 on the page-view tuning episodes it is still well behind the tuned rule (1.39 against
 1.22), so it does not replace that agent there.
+
+## Page views on CockroachDB: the retrained agent beats the tuned rule (24 December 2026)
+
+`results/recorded/cluster-pageviews.csv`, eight test periods, default lease settings,
+refused actions held back for eight windows, as planned above.
+
+| | retrained agent | splits blocked | rule `aware8s` | agent before retraining | static |
+|---|---|---|---|---|---|
+| cost | 1.318 | 1.453 | 1.369 | 1.629 | 1.823 |
+
+- Retrained agent minus the rule: -0.051 [-0.085, -0.015], lower on 7 of 8 (simulator,
+  same eight periods: -0.033, 7 of 8).
+- Splits allowed minus blocked: -0.135 [-0.196, -0.069], 7 of 8.
+- Agent before retraining minus the rule: +0.260 [0.224, 0.305], 0 of 8.
+- Refusals average 2 per 200 actions for the retrained agent and the rule, 9 for the
+  agent before retraining. Latency is 13 to 21% above the simulator.
+- The follow episode on period 6 failed while the harness placed the starting shards
+  (a lease did not settle) and was run again alone (run 51514297273).

@@ -2,7 +2,48 @@
 
 \subsection{Decisions and their cost}
 
-A cluster has six regions with one database node each. The keyspace is divided
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  node distance=3mm,
+  box/.style={draw, rounded corners=1pt, align=center, font=\scriptsize,
+              minimum width=28mm, inner sep=1.6mm},
+  title/.style={font=\scriptsize\bfseries},
+  parity/.style={<->, >={Stealth[length=1.6mm]}, dashed, gray},
+  note/.style={font=\scriptsize, black!65, align=center}
+]
+
+% Left column: the simulator.
+\node[title] (simtitle) {Simulator};
+\node[box, below=2mm of simtitle] (simwork) {moving demand\\256 cells, 6 regions};
+\node[box, below=of simwork] (simcost) {analytic cost model\\reads, writes, 2PC};
+\node[box, below=of simcost] (simobs) {observation encoder};
+
+% Right column: the real cluster.
+\node[title, right=31mm of simtitle] (clutitle) {CockroachDB cluster};
+\node[box, below=2mm of clutitle] (cluwork) {load generator\\6 nodes, netem latency};
+\node[box, below=of cluwork] (clucost) {measured latency\\from real transactions};
+\node[box, below=of clucost] (cluobs) {observation encoder};
+
+% The three parity constraints.
+\draw[parity] (simwork) -- node[note, above] {action space} node[note, below] {261 actions} (cluwork);
+\draw[parity] (simcost) -- node[note, above] {cost structure} (clucost);
+\draw[parity] (simobs) -- node[note, above] {observation space} (cluobs);
+
+% The agent, underneath, moving left to right.
+\node[box, below=6mm of $(simobs)!0.5!(cluobs)$, minimum width=62mm]
+  (agent) {learned policy\\trained on the left, runs unchanged on the right};
+\draw[->, >={Stealth[length=1.6mm]}] (simobs) -- (agent);
+\draw[->, >={Stealth[length=1.6mm]}] (cluobs) -- (agent);
+
+\end{tikzpicture}
+\caption{The simulator and the cluster share the action space, the cost structure
+and the observation, so a policy trained in one runs in the other without change.}
+\label{fig:architecture}
+\end{figure}
+
+Policies are trained and tuned in a simulator and then run on a real cluster
+(Fig.~\ref{fig:architecture}). A cluster has six regions with one database node each. The keyspace is divided
 into 256 cells, and a \emph{shard} is a contiguous run of cells. Each shard has
 three replicas in different regions. One is the \emph{primary}, which
 CockroachDB calls the leaseholder, and it serves the shard's reads and writes.

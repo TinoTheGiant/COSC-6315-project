@@ -24,16 +24,21 @@ plt.rcParams.update({"font.family": "serif", "font.serif": ["STIXGeneral"], "mat
 d = pd.read_csv(ROOT / "results/recorded/cluster-default.csv")
 d["policy"] = d.title.replace({"aware-wait": "rule", "aware32-wait": "rule",
                                "follow-wait": "follow", "adaptive-wait": "agent"})
-fig, axes = plt.subplots(1, 2, figsize=(3.45, 1.9), sharey=True)
+v = pd.read_csv(ROOT / "results/recorded/cluster-pageviews.csv")
+v["policy"] = v.title.replace({"aware8s-wait": "rule", "follow-wait": "follow", "both-wait": "agent"})
+PANELS = [("Synthetic, volatility 1", d[d.volatility == 1.0], 4999),
+          ("Synthetic, volatility 4", d[d.volatility == 4.0], 4999),
+          ("Page views", v, -1)]
+fig, axes = plt.subplots(1, 3, figsize=(7.1, 1.9), sharey=True)
 handles = {}
-for ax, v in zip(axes, (1.0, 4.0)):
-    t = d[d.volatility == v].groupby(["seed", "policy"]).cost_w030.mean().unstack()
-    x = t.index - 4999
+for ax, (title, rows, first) in zip(axes, PANELS):
+    t = rows.groupby(["seed", "policy"]).cost_w030.mean().unstack()
+    x = t.index - first
     for p, (label, color, marker) in STYLE.items():
         if p in t:
             handles[label], = ax.plot(x + SHIFT[p], t[p], ls="none", marker=marker, ms=4.8, color=color,
                                       mec="white", mew=0.6, label=label)
-    ax.set_title(f"Volatility {v:g}", fontsize=8, color=INK)
+    ax.set_title(title, fontsize=8, color=INK)
     ax.set_xticks(range(1, 9))
     ax.set_xlabel("Workload")
     ax.set_xlim(0.4, 8.6)
