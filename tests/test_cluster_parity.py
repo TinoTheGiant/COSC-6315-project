@@ -83,6 +83,18 @@ def test_every_node_can_shape_its_own_egress(compose) -> None:
         assert "NET_ADMIN" in svc["cap_add"]
 
 
+def test_ports_are_published_to_this_machine_only(compose) -> None:
+    """The nodes accept root without a password. The committed file is checked
+    too, because `cluster.sh up` uses it as it is and does not regenerate it."""
+    committed = yaml.safe_load((REPO / "docker" / "docker-compose.yml").read_text())
+    for spec in (compose, committed):
+        for i in range(len(spec["services"])):
+            assert spec["services"][f"node{i}"]["ports"] == [
+                f"127.0.0.1:{26257 + i}:26257",
+                f"127.0.0.1:{8080 + i}:8080",
+            ]
+
+
 def test_nodes_have_fixed_addresses(compose) -> None:
     """The netem filters match on destination IP, so the addresses cannot be
     left to Docker to assign."""

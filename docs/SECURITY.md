@@ -7,7 +7,8 @@ from elsewhere, or editing a workflow.
 This page covers two kinds of harm. The first is ordinary security: someone
 gaining access they should not have. The second matters just as much for
 research: a result that is wrong and looks right. The status of each threat was
-checked against the code on the date above. **Open** means that no control
+checked against the code on the date above. S1 and S8
+were closed and rechecked on 24 December 2026. **Open** means that no control
 exists yet, and **partial** means that a gap remains.
 
 ## Reporting a problem
@@ -58,20 +59,24 @@ after use.
 
 | # | Threat | What exists today | Status |
 |---|---|---|---|
-| S1 | Someone on the same network uses the cluster | Nodes run with `--insecure`, and Docker publishes the SQL and admin ports on every interface | **Open** |
+| S1 | Someone on the same network uses the cluster | Nodes run with `--insecure`, but Docker publishes the SQL and admin ports on `127.0.0.1` only. `test_cluster_parity.py` checks this | Controlled |
 | S2 | A model file runs hostile code | `.npz` agents load with `allow_pickle=False`. DQN `.zip` files are unpickled by Stable-Baselines3 | **Partial** |
 | S3 | The harness changes the wrong database | It connects to `127.0.0.1` only, and requires the exact set of regions before it writes | Controlled |
 | S4 | A workflow field runs as a shell command | `experiments`, `sweep` and `train` pass fields as variables. `cluster-eval` and `cluster-pilot` paste most of them into the script | **Partial** |
 | S5 | A dependency changes or is compromised | Minimum versions only, with no lockfile. Actions and base images are pinned by tag, not digest | **Open** |
 | S6 | The repository is altered or leaks a secret | Workflows start by hand only and use no stored secrets. `main` is unprotected and secret scanning is off | **Partial** |
 | S7 | Personal details are published | `anonymise.py` rewrites and then scans a copy. The public repository itself names the author | **Partial** |
-| S8 | A helper script deletes the wrong folder | `anonymise.py` deletes its output folder first, without checking what it holds | **Open** |
+| S8 | A helper script deletes the wrong folder | `anonymise.py` deletes nothing. It stops if the output folder is not empty or the archive already exists | Controlled |
 
 **S1.** `--insecure` turns off encryption and authentication, so anyone who can
 reach port 26257 can sign in as `root`. A GitHub runner is short-lived and this
 matters little there. On a laptop using campus or cafe Wi-Fi it does matter.
-*Next step:* have `gen_cluster.py` publish each port as `127.0.0.1:26257:26257`.
-Until then, run the cluster locally only on a trusted network.
+`gen_cluster.py` therefore publishes each port to the local machine only, as
+`127.0.0.1:26257:26257`. A cluster started before 24 December 2026 keeps its
+open ports until it is recreated with `scripts/cluster.sh down` and then `up`.
+Every program on the same machine can still sign in as `root`. On Linux, Docker
+Engine versions before 28.0.0 can also let the local network reach ports
+published this way, so use a newer version there.
 
 **S2.** Several fields in the saved DQN models are Python pickles, which can run
 any code when they are opened. The evaluation workflow downloads models only
@@ -102,8 +107,10 @@ protection, and protect `main` from force pushes and deletion.
 scan did its job, but a clean copy cannot be built until its rules cover them.
 A venue that asks for author names does not need one.
 
-**S8.** *Next step:* refuse an output folder that already exists and is not
-empty. Until then, always give it a new path.
+**S8.** The script used to delete its output folder before writing, so a
+mistyped path could destroy work. Now the output must be a new or empty folder.
+To rebuild a copy, delete the old folder and its `.zip` file first, or give a
+new name.
 
 ## Threats to the results
 

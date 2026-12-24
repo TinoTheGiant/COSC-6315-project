@@ -5,6 +5,8 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 SPEC = importlib.util.spec_from_file_location(
     "anonymise", Path(__file__).resolve().parents[1] / "scripts" / "anonymise.py")
 anonymise = importlib.util.module_from_spec(SPEC)
@@ -36,3 +38,41 @@ def test_scan_looks_inside_zip_files(tmp_path):
     with zipfile.ZipFile(tmp_path / "model.zip", "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("system_info.txt", "user: tinok on Im-Alien " * 20)
     assert len(anonymise.scan(tmp_path)) == 1
+
+
+def test_a_folder_with_files_is_refused_and_left_alone(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "thesis.txt").write_text("keep me")
+    with pytest.raises(SystemExit, match="not empty"):
+        anonymise.main(["anonymise.py", str(work)])
+    assert [p.name for p in work.iterdir()] == ["thesis.txt"]
+    assert (work / "thesis.txt").read_text() == "keep me"
+
+
+def test_a_file_as_output_is_refused_and_left_alone(tmp_path):
+    target = tmp_path / "notes"
+    target.write_text("keep me")
+    with pytest.raises(SystemExit, match="is a file"):
+        anonymise.main(["anonymise.py", str(target)])
+    assert target.read_text() == "keep me"
+
+
+def test_an_existing_archive_is_refused_and_left_alone(tmp_path):
+    archive = tmp_path / "copy-v1.0.zip"
+    archive.write_bytes(b"keep me")
+    with pytest.raises(SystemExit, match="already exists"):
+        anonymise.main(["anonymise.py", str(tmp_path / "copy-v1.0")])
+    assert archive.read_bytes() == b"keep me"
+    assert not (tmp_path / "copy-v1.0").exists()
+
+
+@pytest.mark.parametrize("exists", [False, True])
+def test_a_new_or_empty_folder_is_written_and_archived(tmp_path, monkeypatch, exists):
+    monkeypatch.setattr(anonymise, "tracked_files", lambda: ["requirements.txt"])
+    out = tmp_path / "copy-v1.0"
+    if exists:
+        out.mkdir()
+    assert anonymise.main(["anonymise.py", str(out)]) == 0
+    assert (out / "requirements.txt").is_file()
+    assert anonymise.archive_path(out).is_file()
