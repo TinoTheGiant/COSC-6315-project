@@ -92,6 +92,8 @@ class WorkloadConfig:
     #: field. If False, the expected intensities are used directly, which
     #: removes sampling noise from the reward signal.
     stochastic_counts: bool = False
+    #: Path of a recorded workload (``fragalloc.trace``). Empty: the drift model above.
+    trace: str = ""
 
 
 @dataclass(frozen=True)

@@ -48,6 +48,7 @@ from fragalloc.harness.placement import Sql, StoreMap, TableLayout, create_table
 from fragalloc.observation import ObservationEncoder
 from fragalloc.reward import reward
 from fragalloc.topology import Topology, build_topology
+from fragalloc.trace import build_generator
 from fragalloc.workload import WorkloadGenerator
 
 
@@ -167,8 +168,8 @@ class ClusterFragAllocEnv(gym.Env):
         horizon = cfg.episode.warmup_windows + cfg.episode.windows_per_episode + 1
         # The simulator's construction exactly: same seed, same generator draws.
         self.space.reset()
-        self.generator = WorkloadGenerator(cfg.workload, self.topology,
-                                           np.random.default_rng(s), horizon)
+        self.generator = build_generator(cfg.workload, self.topology,
+                                         np.random.default_rng(s), horizon, s)
         self._rng = np.random.default_rng((s, 7919))
         target = FragmentCatalog(cfg.catalog, cfg.workload.n_cells, cfg.n_regions)
         if self.rebuild_table:
