@@ -589,6 +589,9 @@ cost model has no queueing.
 
 | If you want to | Read |
 |---|---|
+| What the project is for, and its principles | [docs/PRODUCT.md](docs/PRODUCT.md) |
+| The design rules a change should keep | [docs/DESIGN.md](docs/DESIGN.md) |
+| The threat model and the open gaps | [docs/SECURITY.md](docs/SECURITY.md) |
 | The formal problem statement | [docs/mdp-specification.md](docs/mdp-specification.md) |
 | How the code fits together | [docs/architecture.md](docs/architecture.md) |
 | The real-cluster half | [docs/harness-architecture.md](docs/harness-architecture.md) |
