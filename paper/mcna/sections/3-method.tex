@@ -1,6 +1,6 @@
-\section{Problem and Policies}\label{sec:method}
+\section{System Model and Methodology}\label{sec:method}
 
-\subsection{Decisions and their cost}
+\subsection{Placement decisions and their cost}
 
 \begin{figure}[t]
 \centering
@@ -59,22 +59,7 @@ two further round trips for the two-phase commit. The matrix holds
 representative values for six public cloud regions, between 20 and 225\,ms, and
 was not taken from a measurement campaign.
 
-Time is divided into decision windows. In each window a policy sees the demand
-of the window just finished and takes one of 261 actions: move the primary of a
-shard to a region that already has a replica (\textsc{move\_lease}, which moves
-no data), place a replica in a region in exchange for the replica furthest from
-it (\textsc{move\_replica\_to}), split a shard at its midpoint
-(\textsc{split}, up to 20 shards), or do nothing. All policies are judged by one
-objective cost per episode of 200 windows,
-\begin{equation}
-c = \frac{\ell}{100} + w\,\frac{g}{2000} + 0.10\,b ,
-\label{eq:objective}
-\end{equation}
-where $\ell$ is the mean latency in milliseconds, $g$ the data moved in
-gigabytes, $b$ the load imbalance between regions, and $w=0.30$ the price of
-movement unless stated.
-
-\subsection{Workloads}\label{sec:workloads}
+\subsection{The workloads}\label{sec:workloads}
 
 \textbf{Synthetic.} Each cell has an angle on a circle, as do the regions, and
 most of its traffic comes from the regions near that angle. The whole field
@@ -98,7 +83,24 @@ recorded. The assumption is that every country shares one daily rhythm.
 In both workloads 20\% of the requests are transactions over three nearby cells
 and 80\% of the operations are reads.
 
-\subsection{Rules}
+\subsection{The decision problem}\label{sec:decision}
+
+Time is divided into decision windows. In each window a policy sees the demand
+of the window just finished and takes one of 261 actions: move the primary of a
+shard to a region that already has a replica (\textsc{move\_lease}, which moves
+no data), place a replica in a region in exchange for the replica furthest from
+it (\textsc{move\_replica\_to}), split a shard at its midpoint
+(\textsc{split}, up to 20 shards), or do nothing. All policies are judged by one
+objective cost per episode of 200 windows,
+\begin{equation}
+c = \frac{\ell}{100} + w\,\frac{g}{2000} + 0.10\,b ,
+\label{eq:objective}
+\end{equation}
+where $\ell$ is the mean latency in milliseconds, $g$ the data moved in
+gigabytes, $b$ the load imbalance between regions, and $w=0.30$ the price of
+movement unless stated.
+
+\subsection{Baselines}
 
 \textbf{Static hash} never moves anything. \textbf{Follow traffic} moves the
 worst placed shard towards its traffic in every window and ignores the price.
@@ -116,7 +118,7 @@ windows with splits at volatility 0.5, and 32, 2 and 0.25 windows without splits
 at volatilities 1, 2 and 4. For page views it is 8 windows with splits. At $h=0.25$ it moves almost no data and mostly
 changes which replica is the primary.
 
-\subsection{Learned policies}\label{sec:learned}
+\subsection{The agents}\label{sec:learned}
 
 \textbf{Deep Q-Network.} The first learner is a Deep Q-Network~\cite{mnih2015dqn}
 in the Stable-Baselines3 implementation~\cite{raffin2021sb3}, with two layers of
@@ -145,12 +147,3 @@ states from 75 overlapping episodes of page views between March and August 2024 
 ones. Its margin was set on later weeks of 2024 and on synthetic tuning workloads
 together, so one agent serves both. Future windows are read when labels are made, never when
 the agent acts.
-
-\subsection{The cluster}
-
-The cluster runs six CockroachDB v25.3 nodes in containers on one host, with the
-simulator's round trips injected by \texttt{netem}. Each action is one
-synchronous SQL statement. The harness reads the placement back from the
-database and then times 200 real transactions. The database's own rebalancing is
-switched off. Data volumes are scaled to the simulator's 60\,GB. Every policy
-runs unchanged from the simulator.
