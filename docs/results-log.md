@@ -1528,3 +1528,28 @@ volatility 4, seeds 9000 to 9007 (rule `aware`), where the page-view agent was w
 simulator the gap to the page-view agent on these eight periods is 0.005, so (a) can show
 that the agent carries over and beats the rule, not that it beats the page-view agent.
 All results are reported.
+
+## The combined agent on CockroachDB: level with the page-view agent, and both beat the rule 16 times out of 16 (24 December 2026)
+
+`results/recorded/cluster-combined.csv`, 16 jobs run as planned, 200 windows each, no
+suspect or divergent steps. The order of the three policies rotated from job to job.
+
+| cost (latency, ms) | combined agent | page-view agent | tuned rule |
+|---|---|---|---|
+| Page views, 8 new periods | 1.341 (123.5) | 1.335 (122.9) | 1.384 (128.1) |
+| Volatility 4, seeds 9000 to 9007 | 1.604 (147.5) | 1.623 (146.4) | 1.793 (172.5) |
+
+- **Combined minus page-view agent:** +0.007 [-0.004, 0.021] on page views, lower on 3 of
+  8; -0.018 [-0.059, 0.019] at volatility 4, lower on 5 of 8. The simulator's small gain
+  is not confirmed: eight episodes cannot resolve it, and on page views the sign is reversed.
+- **Combined minus the rule:** -0.042 [-0.060, -0.025] and -0.189 [-0.277, -0.121], lower
+  on 8 of 8 each.
+- **Page-view agent minus the rule:** -0.049 [-0.067, -0.030] and -0.170 [-0.261, -0.098],
+  lower on 8 of 8 each. These are new periods and seeds for that agent, so they repeat its
+  earlier CockroachDB result (-0.051 on page views). At volatility 4, where the simulator
+  has it level with the rule, it is clearly ahead on the database.
+- The rule has 17 of 200 actions refused on average at volatility 4, the agents 3 and 6.
+  That may explain part of the wider gap there; it was not tested.
+
+**Decision:** the page-view agent stays the main one. The combined agent has twice as many
+networks and needs a forecast, for a gain seen only in the simulator.
