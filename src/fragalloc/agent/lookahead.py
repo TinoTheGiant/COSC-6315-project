@@ -31,11 +31,11 @@ from pathlib import Path
 import numpy as np
 
 from fragalloc.actions import ActionKind
+from fragalloc.batch import Demand, DemandCache, Placements, commit_table, play
 from fragalloc.config import FragAllocConfig
-from fragalloc.cost import evaluate
 from fragalloc.env import observe
+from fragalloc.forecast import TREND_LAG, forecast
 from fragalloc.observation import ObservationEncoder
-from fragalloc.policies import PricedFollowPolicy, priced_net
 from fragalloc.reward import reward
 from fragalloc.simulator import ClusterSimulator
 
@@ -46,6 +46,8 @@ TIE = 1e-6
 #: Windows back at which the adaptive agent also prices each move. How the
 #: price of a move changed over these is how it can tell slow drift from fast.
 LAGS = (0, 2, 4, 8, 16)
+#: Forecast windows after which the planning agent reads off what a move saved.
+PLAN = (1, 4, 12)
 
 
 def _cost(cfg: FragAllocConfig, latency_ms: float, bytes_moved: float, imbalance: float) -> float:
@@ -54,25 +56,17 @@ def _cost(cfg: FragAllocConfig, latency_ms: float, bytes_moved: float, imbalance
                    load_imbalance=imbalance, applied=True, is_noop=False)
 
 
-def _placement_cost(sim, catalog, window, bytes_moved: float) -> float:
-    c = evaluate(catalog, window, sim.generator, sim.topology, sim.cfg.cost)
-    return _cost(sim.cfg, c.mean_latency_ms, bytes_moved, c.load_imbalance)
-
-
-def demand_gain(sim, catalog, window) -> np.ndarray:
-    """``(F, R)`` latency cost one window would save with each shard's primary in
-    each region, before any movement charge."""
-    demand = catalog.aggregate_cells(window.reads + window.writes)
-    ms = demand @ sim.topology.rtt / window.total_requests
-    here = ms[np.arange(catalog.n_fragments), catalog.primary][:, None]
-    w = sim.cfg.reward
-    return w.w_latency * (here - ms) / w.latency_scale_ms
-
-
 def _shift(a, b) -> float:
     """Share of demand that changed cell or region between two windows (0 to 1)."""
     x, y = a.reads + a.writes, b.reads + b.writes
     return float(np.abs(x / x.sum() - y / y.sum()).sum() / 2)
+
+
+def plan_horizon(shift: float) -> float:
+    """Windows the rule in the plan counts a saving for, from the demand shift over
+    eight windows. Close to the horizons the training labels use, 16 at slow
+    drift down to about 1 at fast, without being told the volatility."""
+    return float(np.clip(1.7 / max(shift, 1e-6) ** 2, 1.0, 16.0))
 
 
 class ActionFeatures:
@@ -82,17 +76,23 @@ class ActionFeatures:
     at each lag, its movement charge, the migration weight, and how far demand
     has shifted. Volatility itself is never given: a deployed policy cannot
     read it.
+
+    With ``plan`` each action is also played forward on a forecast made from
+    past windows (:mod:`fragalloc.forecast`), the rule acting after it as in the
+    training labels, and the row holds what it saved after each count of windows.
     """
 
-    def __init__(self, cfg: FragAllocConfig, topology, lags: tuple[int, ...] = ()) -> None:
+    def __init__(self, cfg: FragAllocConfig, topology, lags: tuple[int, ...] = (),
+                 plan: tuple[int, ...] = ()) -> None:
+        self.plan = tuple(int(k) for k in plan)
         self.lags = tuple(int(k) for k in lags)
         self.encoder = ObservationEncoder(cfg, topology)
         self.shape = (cfg.catalog.max_fragments, cfg.n_regions)
+        self.table, self._cache = commit_table(topology.rtt, cfg.cost), None
 
     def __call__(self, sim) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """``(action indices, one-window saving, features)``."""
         space, catalog, window, n_reg = sim.action_space, sim.catalog, sim.last.window, self.shape[1]
-        previous = sim.generator.window(max(0, sim.window_index - 1))
         obs, layout = observe(self.encoder, sim), self.encoder.layout
         per_region = [obs[layout[k]].reshape(self.shape) for k in
                       ("read_demand", "write_demand", "txn_demand", "replicas", "primary")]
@@ -110,54 +110,75 @@ class ActionFeatures:
         near = slice(2 * n_reg, n_shard)
         shards = [np.concatenate([shard(f), shard(f - 1)[near], shard(f + 1)[near]])
                   for f in range(catalog.n_fragments)]
-        n_context = n_shard + 2 * (n_shard - 2 * n_reg)
 
-        net = priced_net(sim, 1.0)
-        base = [_placement_cost(sim, catalog, w, 0.0) for w in (window, previous)]
-        past = [sim.generator.window(max(0, sim.window_index - k)) for k in self.lags]
-        gains = [demand_gain(sim, catalog, w) for w in past]
-        weights = sim.cfg.reward
-        shift = [_shift(window, w) for w in past[1:]]
+        t, weights = sim.window_index, sim.cfg.reward
+        if self._cache is None or self._cache.generator is not sim.generator:
+            self._cache = DemandCache(sim.generator)
+        self._cache.put(t, window)
+        demands = [self._cache(max(0, t - k)) for k in self.lags]
+        now, before = self._cache(t), self._cache(max(0, t - 1))
         rtt = sim.topology.rtt / sim.topology.rtt.max()
-        actions = np.flatnonzero(space.applicable_mask(catalog))
-        savings, rows = [], []
-        for index in actions:
-            action = space.decode(int(index))
-            kind = np.zeros(4)
-            kind[action.kind] = 1
-            to, distance = np.zeros(n_reg), np.zeros(n_reg)
-            saving, priced, context = [0.0, 0.0], 0.0, np.zeros(n_context)
-            lagged, moved = [0.0] * len(past), 0.0
-            if action.kind is not ActionKind.NOOP:
-                trial = copy.deepcopy(catalog)
-                moved = space.apply(trial, int(index), sim.topology.rtt).bytes_moved
-                context = shards[action.fragment]
-                if action.kind is ActionKind.SPLIT:
-                    # A split alone changes no latency. Its worth is what the
-                    # two halves could each gain over the whole.
-                    after = copy.copy(sim)
-                    after.catalog = trial
-                    f = action.fragment
-                    priced = (priced_net(after, 1.0)[f:f + 2].max(axis=1).sum() - net[f].max())
-                    lagged = [demand_gain(sim, trial, w)[f:f + 2].max(axis=1).sum() - g[f].max()
-                              for w, g in zip(past, gains)]
-                else:
-                    saving = [b - _placement_cost(sim, trial, w, moved)
-                              for b, w in zip(base, (window, previous))]
-                    to[action.region] = 1
-                    distance = rtt[action.region]
-                    priced = net[action.fragment, action.region]
-                    lagged = [g[action.fragment, action.region] for g in gains]
-            savings.append(saving[0])
-            row = [[20 * saving[0], 20 * saving[1], 20 * priced],
-                   kind, to, distance, context, cluster]
-            if self.lags:
-                charge = moved / (sim.cfg.catalog.dataset_bytes * weights.migration_scale_fraction)
-                row.append([*(20 * g for g in lagged), weights.w_migration * charge,
-                            weights.w_migration, *shift])
-            rows.append(np.concatenate(row))
-        return actions, np.array(savings, np.float32), np.array(rows, np.float32)
 
+        actions = np.flatnonzero(space.applicable_mask(catalog))
+        decoded = [space.decode(int(i)) for i in actions]
+        kinds = np.array([a.kind for a in decoded])
+        shard_of = np.array([a.fragment or 0 for a in decoded])
+        to = np.array([a.region or 0 for a in decoded])
+        n, split = len(actions), kinds == ActionKind.SPLIT
+        moves = ~split & (kinds != ActionKind.NOOP)
+
+        # Cost of the last two windows had each action already been taken. The
+        # no-op is priced with the rest, so it is what the others save against.
+        batch = Placements(sim.cfg, sim.topology, sim.generator, catalog, n, self.table)
+        moved = batch.apply(space, actions)
+        noop = int(np.flatnonzero(actions == space.noop_index)[0])
+        saving = np.stack([c[noop] - c for c in (batch.cost(d, moved) for d in (now, before))])
+        saving[:, ~moves] = 0.0        # a split alone changes no latency
+
+        # What a move saves per window, whole shards first, then the halves of
+        # each. A split's worth is what its halves could each gain over the whole.
+        lo, hi = catalog.boundaries[:-1], catalog.boundaries[1:]
+        mid = lo + (hi - lo) // 2
+
+        def gain(d, a, b) -> np.ndarray:
+            ms = (d.single[b] - d.single[a]) @ sim.topology.rtt / d.total
+            here = np.take_along_axis(ms, catalog.primary[:, None], axis=1)
+            return weights.w_latency * (here - ms) / weights.latency_scale_ms
+
+        def worth(d, priced: bool) -> np.ndarray:
+            def net(a, b):
+                size = sim.cfg.catalog.dataset_bytes * (b - a) / catalog.n_cells
+                paid = np.where(catalog.replicas, 0.0, batch.charge(size)[:, None]) if priced else 0.0
+                return gain(d, a, b) - paid
+            whole, halves = net(lo, hi), net(lo, mid).max(axis=1) + net(mid, hi).max(axis=1)
+            return np.where(split, (halves - whole.max(axis=1))[shard_of],
+                            np.where(moves, whole[shard_of, to], 0.0))
+
+        some = kinds != ActionKind.NOOP
+        columns = [20 * saving.T, 20 * worth(now, True)[:, None], np.eye(4)[kinds],
+                   np.eye(n_reg)[to] * moves[:, None], rtt[to] * moves[:, None],
+                   np.array(shards)[shard_of] * some[:, None], np.tile(cluster, (n, 1))]
+        if self.plan:
+            columns.append(20 * self._planned(sim, actions, noop) / np.array(self.plan))
+        if self.lags:
+            past = [sim.generator.window(max(0, t - k)) for k in self.lags[1:]]
+            columns += [np.stack([20 * worth(d, False) for d in demands], axis=1),
+                        weights.w_migration * moved[:, None]
+                        / (sim.cfg.catalog.dataset_bytes * weights.migration_scale_fraction),
+                        np.tile([weights.w_migration, *(_shift(window, w) for w in past)], (n, 1))]
+        return actions, saving[0].astype(np.float32), np.hstack(columns).astype(np.float32)
+
+    def _planned(self, sim, actions: np.ndarray, noop: int) -> np.ndarray:
+        """``(A, len(plan))`` forecast saving of each action against doing nothing."""
+        t, window = sim.window_index, sim.last.window
+        ahead = forecast(window, sim.generator.window(max(0, t - TREND_LAG)), max(self.plan))
+        batch = Placements(sim.cfg, sim.topology, sim.generator, sim.catalog, len(actions),
+                           self.table)
+        shift = _shift(window, sim.generator.window(max(0, t - 8)))
+        costs = play(batch, sim.action_space, actions,
+                     [Demand(w, sim.generator) for w in ahead], plan_horizon(shift))
+        costs = costs[np.array(self.plan) - 1]
+        return (costs[:, [noop]] - costs).T
 
 def fork(sim: ClusterSimulator) -> ClusterSimulator:
     """A copy that can be stepped without touching ``sim``. The workload is shared."""
@@ -167,32 +188,18 @@ def fork(sim: ClusterSimulator) -> ClusterSimulator:
 
 
 def lookahead_savings(sim: ClusterSimulator, actions: np.ndarray, windows: int,
-                      horizon: float = 1.0) -> np.ndarray:
+                      horizon: float = 1.0, cache: DemandCache | None = None) -> np.ndarray:
     """Cost each action saves against doing nothing, over ``windows`` windows.
 
     After the action, the priced-follow rule plays the rest at ``horizon``. Reads the true
     future demand: for training labels only, never for acting.
     """
-    rule = PricedFollowPolicy(sim.action_space, horizon=horizon)
-
-    def window_cost(s: ClusterSimulator) -> float:
-        r = s.last
-        return _cost(s.cfg, r.cost.mean_latency_ms, r.bytes_moved, r.cost.load_imbalance)
-
-    totals = []
-    for index in actions:
-        trial = fork(sim)
-        trial.step(int(index))
-        total = window_cost(trial)
-        for _ in range(windows - 1):
-            if trial.last.done:
-                break
-            rule.reset()
-            trial.step(rule.act(trial))
-            total += window_cost(trial)
-        totals.append(total)
-    totals = np.array(totals, np.float32)
-    return totals[list(actions).index(sim.action_space.noop_index)] - totals
+    left = sim.cfg.episode.windows_per_episode - sim.last.step_index
+    cache = DemandCache(sim.generator) if cache is None else cache
+    batch = Placements(sim.cfg, sim.topology, sim.generator, sim.catalog, len(actions))
+    totals = play(batch, sim.action_space, actions,
+                  [cache(sim.window_index + h) for h in range(1, min(windows, left) + 1)], horizon)[-1]
+    return (totals[list(actions).index(sim.action_space.noop_index)] - totals).astype(np.float32)
 
 
 class LookaheadPolicy:
@@ -210,8 +217,12 @@ class LookaheadPolicy:
 
     def __init__(self, networks: list[dict[str, np.ndarray]], margin: float,
                  allow_split: bool = True, lags: tuple[int, ...] = (),
-                 margin_per_shift: float = 0.0) -> None:
+                 margin_per_shift: float = 0.0, plan: tuple[int, ...] = ()) -> None:
+        self.plan = tuple(int(k) for k in plan)
         self.margin_per_shift = float(margin_per_shift)
+        #: The margin of a split as a multiple of a copy's, and the least gain
+        #: for moving a lease. scripts/hill_climb.py tunes both.
+        self.split_share, self.lease_margin = 1.0, 0.0
         self.networks, self.margin, self.allow_split = networks, float(margin), allow_split
         self.lags = tuple(int(k) for k in lags)
         self._features: ActionFeatures | None = None
@@ -224,15 +235,21 @@ class LookaheadPolicy:
             n = int(z["n_networks"])
             nets = [{k: z[f"{i}.{k}"] for k in ("mean", "std", "w0", "b0", "w1", "b1", "w2", "b2")}
                     for i in range(n)]
-            return cls(nets, float(z["margin"]) if margin is None else margin, allow_split,
+            policy = cls(nets, float(z["margin"]) if margin is None else margin, allow_split,
                        lags=tuple(z["lags"]) if "lags" in z else (),
+                       plan=tuple(z["plan"]) if "plan" in z else (),
                        margin_per_shift=float(z["margin_per_shift"])
                        if "margin_per_shift" in z and margin is None else 0.0)
+            for knob in ("split_share", "lease_margin"):
+                if knob in z:
+                    setattr(policy, knob, float(z[knob]))
+            return policy
 
     def save(self, path: str | Path) -> None:
         np.savez_compressed(path, n_networks=len(self.networks), margin=self.margin,
+                            split_share=self.split_share, lease_margin=self.lease_margin,
                             margin_per_shift=self.margin_per_shift,
-                            lags=np.array(self.lags, int),
+                            lags=np.array(self.lags, int), plan=np.array(self.plan, int),
                             **{f"{i}.{k}": v for i, net in enumerate(self.networks)
                                for k, v in net.items()})
 
@@ -255,12 +272,15 @@ class LookaheadPolicy:
         margin = self.margin
         if self.margin_per_shift:           # the row ends with one shift per lag after the first
             margin += self.margin_per_shift * float(rows[0, self.lags[1:].index(8) - len(self.lags) + 1])
-        q = q - margin * np.isin(kinds, (ActionKind.MOVE_REPLICA_TO, ActionKind.SPLIT))
+        q = (q - margin * (kinds == ActionKind.MOVE_REPLICA_TO)
+             - margin * self.split_share * (kinds == ActionKind.SPLIT)
+             - self.lease_margin * (kinds == ActionKind.MOVE_LEASE))
         if not self.allow_split:
             q = np.where(kinds == ActionKind.SPLIT, -np.inf, q)
         return int(actions[q.argmax()])
 
     def act(self, sim) -> int:
         if self._for is not sim.topology:
-            self._features, self._for = ActionFeatures(sim.cfg, sim.topology, self.lags), sim.topology
+            self._features, self._for = ActionFeatures(
+                sim.cfg, sim.topology, self.lags, self.plan), sim.topology
         return self.choose(sim.action_space, *self._features(sim))

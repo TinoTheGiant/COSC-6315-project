@@ -25,7 +25,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from fragalloc.agent.lookahead import (  # noqa: E402
-    LAGS, PRIOR_SCALE, ActionFeatures, LookaheadPolicy, lookahead_savings)
+    LAGS, PLAN, PRIOR_SCALE, ActionFeatures, LookaheadPolicy, lookahead_savings)
 from fragalloc.config import FragAllocConfig  # noqa: E402
 from fragalloc.policies import PricedFollowPolicy  # noqa: E402
 from fragalloc.simulator import ClusterSimulator  # noqa: E402
@@ -42,7 +42,7 @@ def rollout_horizon(volatility: float) -> float:
 
 
 def collect_worker(job) -> list[tuple]:
-    worker, n_states, windows, volatility, policy_path, seed = job
+    worker, n_states, windows, volatility, policy_path, seed, plan = job
     rng = np.random.default_rng((seed, worker))
     adaptive = volatility is None
     policy = LookaheadPolicy.load(policy_path) if policy_path else LookaheadPolicy([], 0.0)
@@ -56,7 +56,10 @@ def collect_worker(job) -> list[tuple]:
                          cost=replace(cfg.cost, read_consistency="primary_only"),
                          reward=replace(cfg.reward, w_migration=w))
         sim = ClusterSimulator(cfg)
-        features = ActionFeatures(cfg, sim.topology, LAGS if adaptive else ())
+        features = ActionFeatures(cfg, sim.topology, LAGS if adaptive else (), PLAN if plan else ())
+        # The driver may be an agent without the plan columns; it gets its own view.
+        own = features if policy.plan == features.plan else ActionFeatures(
+            cfg, sim.topology, policy.lags, policy.plan)
         horizon = rollout_horizon(v) if adaptive else 1.0
         rule = PricedFollowPolicy(sim.action_space, horizon=horizon) if (
             adaptive and rng.random() < (0.3 if policy.networks else 0.7)) else None
@@ -64,11 +67,11 @@ def collect_worker(job) -> list[tuple]:
         sim.reset(seed=workload)
         explore, greedy = rng.choice([0, .05, .2]), rng.choice([0, .3, .8])
         while not sim.last.done and len(out) < n_states:
-            actions, savings, rows = features(sim)
+            actions, savings, rows = own(sim)
             labels = None
             if rng.random() < 0.2:                    # neighbouring windows are near copies
                 labels = lookahead_savings(sim, actions, windows, horizon)
-                out.append((workload, savings, rows, labels))
+                out.append((workload, savings, rows if own is features else features(sim)[2], labels))
             if rng.random() < explore:
                 a = int(rng.choice(actions))
             elif labels is not None and rng.random() < greedy:
@@ -85,7 +88,7 @@ def collect_worker(job) -> list[tuple]:
 
 def collect(args) -> None:
     n = args.workers
-    jobs = [(k, -(-args.states // n), args.windows, None if args.adaptive else args.volatility, args.policy, args.seed)
+    jobs = [(k, -(-args.states // n), args.windows, None if args.adaptive else args.volatility, args.policy, args.seed, args.plan)
             for k in range(n)]
     with mp.Pool(n) as pool:
         data = sum(pool.map(collect_worker, jobs), [])
@@ -158,8 +161,9 @@ def fit(args) -> None:
             for k in ("workload", "savings", "rows", "labels")}
     nets = [fit_one(s, np.concatenate(states), epochs=args.epochs, **data)
             for s in range(args.networks)]
-    adaptive = len(nets[0]["mean"]) != 110
-    LookaheadPolicy(nets, args.margin, lags=LAGS if adaptive else ()).save(args.out)
+    adaptive, planned = {110: (0, 0), 121: (1, 0), 124: (1, 1)}[len(nets[0]["mean"])]
+    LookaheadPolicy(nets, args.margin, lags=LAGS if adaptive else (),
+                    plan=PLAN if planned else (), margin_per_shift=args.margin_per_shift).save(args.out)
     print(f"saved {args.out}")
 
 
@@ -173,6 +177,8 @@ if __name__ == "__main__":
     c.add_argument("--volatility", type=float, default=4.0)
     c.add_argument("--adaptive", action="store_true",
                    help="draw volatility (0.4 to 5) and migration weight (0.1 to 1.5) per episode")
+    c.add_argument("--plan", action="store_true",
+                   help="add what each action saves on a demand forecast (needs --adaptive)")
     c.add_argument("--policy", default=None, help="agent .npz that drives the episodes")
     c.add_argument("--seed", type=int, default=0)
     c.add_argument("--workers", type=int, default=mp.cpu_count())
@@ -182,6 +188,7 @@ if __name__ == "__main__":
     f.add_argument("--networks", type=int, default=3)
     f.add_argument("--epochs", type=int, default=12)
     f.add_argument("--margin", type=float, default=0.5)
+    f.add_argument("--margin-per-shift", type=float, default=0.0)
     f.add_argument("--out", required=True)
     a = ap.parse_args()
     (collect if a.cmd == "collect" else fit)(a)
