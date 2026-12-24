@@ -31,11 +31,14 @@ from __future__ import annotations
 import argparse
 import json
 import multiprocessing as mp
+import os
 import sys
 from pathlib import Path
 
-import numpy as np
-import pandas as pd
+# One thread per worker: this has to be set before numpy is imported.
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from score_agent import (  # noqa: E402
@@ -100,11 +103,13 @@ def main() -> None:
     with mp.Pool(a.workers) as pool:
         def measure(spec: dict, split: str, ms: float, limit: float = np.inf
                     ) -> tuple[pd.DataFrame, dict]:
-            """Splits are blocked in a second run only if cost stays under ``limit``."""
-            rows = run(pool, spec, SPLITS[split], blocked=False)
-            blocked = run(pool, spec, SPLITS[split], only_blocked=True) if (
-                rows.cost.mean() <= limit) else rows
-            rows["cost_blocked"] = blocked.cost
+            """Cost first. A cost over ``limit`` is refused, so the slower parts are skipped."""
+            if np.isfinite(limit):
+                rows = run(pool, spec, SPLITS[split], blocked=False, accuracy=False)
+                if rows.cost.mean() > limit:
+                    rows["cost_blocked"] = np.nan
+                    return rows, parts(rows, ms)
+            rows = run(pool, spec, SPLITS[split])
             return rows, parts(rows, ms)
 
         def start(path: str) -> dict:
@@ -125,11 +130,13 @@ def main() -> None:
         rng = np.random.default_rng(a.seed + state["round"])
 
         ms = decision_ms([state["reference"], state["best"]])
-        ref = {s: measure(state["reference"], s, ms[0])[1] for s in ("climb", "check")}
-        best = {s: measure(state["best"], s, ms[1]) for s in ("climb", "check")}
+        first = {s: measure(state["reference"], s, ms[0]) for s in ("climb", "check")}
+        ref = {s: m[1] for s, m in first.items()}
+        best = first if state["best"] == state["reference"] else {
+            s: measure(state["best"], s, ms[1]) for s in ("climb", "check")}
 
         def trace_cost(spec: dict) -> float:
-            return (run(pool, spec, range(16), blocked=False, volatilities=(a.trace,)).cost.mean()
+            return (run(pool, spec, range(16), blocked=False, accuracy=False, volatilities=(a.trace,)).cost.mean()
                     if a.trace else 0.0)
         best_trace = trace_cost(state["best"])
 
@@ -156,6 +163,7 @@ def main() -> None:
                 row |= {f"{split}_{k}": round(v, 4) for k, v in p.items()}
                 if p["cost"] > best[split][1]["cost"]:       # blocked run was skipped
                     row.pop(f"{split}_fragmentation")
+                    row.pop(f"{split}_accuracy")
                 else:
                     row[f"{split}_score"] = round(score(p, ref[split]), 3)
                 row |= {f"{split}_cost_change": round(m, 5), f"{split}_low": round(lo, 5),

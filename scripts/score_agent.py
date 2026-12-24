@@ -94,8 +94,8 @@ def build(spec: dict) -> LookaheadPolicy:
 
 
 def episode(job) -> dict:
-    """One case. ``splits`` False blocks splitting and skips the accuracy check."""
-    spec, volatility, seed, splits = job
+    """One case. ``splits`` False blocks splitting; ``accuracy`` False skips that check."""
+    spec, volatility, seed, splits, accuracy = job
     policy, cfg = build(spec), config(volatility)
     policy.allow_split = splits
     sim = ClusterSimulator(cfg)
@@ -108,7 +108,7 @@ def episode(job) -> dict:
     kinds = dict.fromkeys(ActionKind, 0)
     while not sim.last.done:
         action = policy.act(sim)
-        if splits and sim.last.step_index % EVERY == 0:
+        if accuracy and sim.last.step_index % EVERY == 0:
             actions = np.flatnonzero(sim.action_space.applicable_mask(sim.catalog))
             saved = lookahead_savings(sim, actions, LOOK, rollout_horizon(volatility), cache)
             got += float(saved[list(actions).index(action)])
@@ -126,10 +126,10 @@ def episode(job) -> dict:
 
 
 def run(pool, spec: dict, seeds, *, blocked: bool = True, only_blocked: bool = False,
-        volatilities=VOLATILITIES) -> pd.DataFrame:
+        accuracy: bool = True, volatilities=VOLATILITIES) -> pd.DataFrame:
     """One row per case, with the cost of the same case when splits are blocked."""
     modes = (False,) if only_blocked else (True, False) if blocked else (True,)
-    jobs = [(spec, v, s, x) for x in modes
+    jobs = [(spec, v, s, x, x and accuracy) for x in modes
             for v in volatilities for s in seeds]
     d = pd.DataFrame(pool.map(episode, jobs, chunksize=1))
     key = ["volatility", "seed"]
