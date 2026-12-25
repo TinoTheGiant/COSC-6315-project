@@ -78,7 +78,7 @@ changes for 1.4\% of the cells from one day to the next. We therefore use
 windows of one hour and spread each country's views over its local day with the
 average rhythm of five language editions that are each read almost entirely
 from one country. Which pages are read, from where, and on which day is thus
-recorded. The assumption is that every country shares one daily rhythm.
+recorded. The assumption is that every country shares one daily rhythm. The order by language edition puts pages with similar readers next to each other, which favors placement by region.
 
 In both workloads 20\% of the requests are transactions over three nearby cells
 and 80\% of the operations are reads.
@@ -133,7 +133,7 @@ applicable action, let a priced version of follow traffic play the next windows,
 24 in total, and record what each action saved against doing nothing. A network
 is fitted to those savings, the fitted policy visits new states, and their
 labels are added to the first ones. This is the AggreVaTe
-scheme~\cite{ross2014aggrevate} with the priced rule as the expert.
+scheme~\cite{ross2014aggrevate} with the priced rule as the expert. That rule's horizon is set by the volatility of each training episode, which is not among the agent's features.
 
 One small network scores each action from 121 features of that action: the
 demand on the shard and its neighbors, the placement, the distance to the target
@@ -143,8 +143,6 @@ to all. It was trained on 32{,}000 states with the volatility drawn between 0.4
 and 5, which it is never told. In half of the training episodes the price $w$ is
 drawn between 0.1 and 1.5, and $w$ is one of the features. The agent averages six networks and copies or
 splits a shard only if the predicted saving exceeds a margin that grows with the
-recent shift in demand. A second version, the \emph{retrained} agent, adds 32{,}000
-states from 75 overlapping episodes of page views between March and August 2024 to the synthetic
-ones. Its margin was set on later weeks of 2024 and on synthetic tuning workloads
+recent shift in demand. A second version, the \emph{retrained} agent, adds 32{,}000 states from 75 overlapping episodes of page views between March and August 2024 to 32{,}000 synthetic states, which come from a second training run. Its margin was set on later weeks of 2024 and on synthetic tuning workloads
 together, so one agent serves both. Future windows are read when labels are made, never when
 the agent acts.

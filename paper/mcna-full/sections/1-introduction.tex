@@ -20,8 +20,7 @@ leaves depends on how fast demand drifts. In our simulator it runs 17\,ms above 
 lowest latency any placement of the same shards could reach when demand drifts
 slowly, and 75\,ms above it, or 47\% of its own latency, when demand drifts fast. It
 always reacts one window late. We ask whether a
-learned policy does better, and whether it helps to let that policy change the
-fragments themselves as well as their placement. A learned policy must clear
+learned policy does better, and whether it helps to let that policy change the fragments themselves as well as their placement. Earlier learned systems make both decisions~\cite{abebe2020morphosys,mehta2023rlshard}, but without a term for the distance between regions. A learned policy must clear
 two bars here, and the second is easy to miss. It should beat the rule that
 follows traffic. It should also beat a rule that is told the same prices as the
 learner, because otherwise the gain may come from knowing the price of moving
@@ -29,8 +28,7 @@ data and not from learning.
 
 We make six contributions.
 \begin{itemize}
-\item We state fragmentation and allocation as one decision problem with a
-single action space, in a simulator and on a six-node CockroachDB cluster.
+\item We state fragmentation and allocation across distant regions as one decision problem with a single action space, in a simulator and on a six-node CockroachDB cluster.
 \item We show that a Deep Q-Network trained on it loses to a rule that prices
 movement and learns nothing.
 \item We train a second agent from look-ahead in the simulator. On synthetic
@@ -39,11 +37,9 @@ tested. Three trainings gave the same outcome.
 \item We measure what fragmentation is worth. It lowers the cost when demand
 moves slowly and adds almost nothing when demand moves fast.
 \item We test both on a workload replayed from Wikipedia's page views. The agent
-trained on synthetic demand fails there. Trained on earlier weeks of page views
-as well, it beats the tuned rule by a small margin, in the simulator and on CockroachDB.
-\item We report where that lead ends. It survives repeated training and an unstable network.
-It does not survive a different mix of reads and transactions, nor a high price of movement at
-every speed of drift.
+trained on synthetic demand fails there. A version trained on earlier weeks of page views as well beats the tuned rule there by a small margin, in the simulator and on CockroachDB.
+\item We report where the lead of that version ends. It survives repeated training and an unstable network.
+In the simulator it does not survive a different mix of reads and transactions, nor a high price of movement at every speed of drift.
 \end{itemize}
 
 Section~II reviews related work, Section~\ref{sec:method} gives the system model and

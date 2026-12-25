@@ -78,7 +78,7 @@ changes for 1.4\% of the cells from one day to the next. We therefore use
 windows of one hour and spread each country's views over its local day with the
 average rhythm of five language editions that are each read almost entirely
 from one country. Which pages are read, from where, and on which day is thus
-recorded. The assumption is that every country shares one daily rhythm.
+recorded. The assumption is that every country shares one daily rhythm. Two features of the data may favor any policy that places by region: the order by language edition puts pages with similar readers next to each other, and small counts are withheld or carry noise for privacy~\cite{adeleye2023wikipedia}.
 
 In both workloads 20\% of the requests are transactions over three nearby cells
 and 80\% of the operations are reads.
@@ -140,7 +140,7 @@ trained for $10^6$ steps at volatility 4. We trained four agents.
 \STATE add $y(x,a) = J(x,\textsc{noop}) - J(x,a)$ to $D$
 \ENDFOR
 \STATE fit networks $f$ so that $3\,s(x,a) + f(x,a) \approx y(x,a)$ on $D$
-\STATE $\pi \leftarrow$ action with the highest predicted saving
+\STATE $\pi \leftarrow$ action with the highest predicted saving, where a copy or split must also exceed a margin
 \ENDFOR
 \end{algorithmic}
 \end{algorithm}
@@ -151,8 +151,7 @@ be measured instead. Algorithm~\ref{alg:lookahead} gives the procedure. For a gi
 every applicable action, let a priced version of follow traffic play the next windows, 24 in
 total, and record what each action saved against doing nothing. A network is fitted to those
 savings, the fitted policy visits new states, and their labels are added to the first ones. This
-is the AggreVaTe scheme~\cite{ross2014aggrevate} with the priced rule as the expert. The rule
-never changes during training.
+is the AggreVaTe scheme~\cite{ross2014aggrevate} with the priced rule as the expert. The rule never changes during training. Its horizon is set by the volatility of the training episode (16 windows up to 1.2, 4 up to 2, one above, and 12 for page views). The labels therefore use the volatility, but it is not among the agent's features.
 
 One small network scores each action from 121 features of that action: the
 demand on the shard and its neighbors, the placement, the distance to the target
@@ -167,8 +166,6 @@ and 5, which it is never told. In half of the training episodes the price $w$ is
 drawn between 0.1 and 1.5, and $w$ is one of the features. The agent averages six networks and copies or
 splits a shard only if the predicted saving exceeds a margin. The margin is $k$ times the share of demand
 that changed its cell or region over the last eight windows, with $k=0.7$ chosen on tuning
-workloads. It keeps the agent from buying a copy that demand will soon leave behind. A second version, the \emph{retrained} agent, adds 32{,}000
-states from 75 overlapping episodes of page views between March and August 2024 to the synthetic
-ones. Its margin ($k=0.35$) was set on later weeks of 2024 and on synthetic tuning workloads
+workloads. It keeps the agent from buying a copy that demand will soon leave behind. A second version, the \emph{retrained} agent, adds 32{,}000 states from 75 overlapping episodes of page views between March and August 2024 to 32{,}000 synthetic states, which come from a second training run. Its margin ($k=0.35$) was set on later weeks of 2024 and on synthetic tuning workloads
 together, so one agent serves both. Future windows are read when labels are made, never when
 the agent acts.

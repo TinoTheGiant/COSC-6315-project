@@ -11,8 +11,7 @@ optimization and cannot see where a request came from.
 \subsection{Adapting placement to a moving workload}
 
 Schism~\cite{curino2010schism},
-E-Store~\cite{taft2014estore} and Clay~\cite{serafini2016clay} repartition from
-the observed workload, for clusters where distance is not a concern.
+E-Store~\cite{taft2014estore} and Clay~\cite{serafini2016clay} repartition from the observed workload, for clusters where distance is not a concern. DYFRAM~\cite{hauglid2010dyfram} fragments and reallocates tables by rule, from the recent accesses of each site.
 Atrey et al.~\cite{atrey2019unifying} solve placement and replication together for
 clouds in several regions. Akkio~\cite{annamalai2018akkio}, SLOG~\cite{ren2019slog} and
 Fluidity~\cite{kostler2023fluidity} place data by where it is accessed, and
@@ -30,11 +29,9 @@ RLRP~\cite{lu2022rlrp} places replicas in an object
 store with a Deep Q-Network, for load fairness within one cluster. Others learn
 how to partition cloud tables~\cite{hilprecht2020partitioning}, assign
 shards~\cite{eldeeb2022neuroshard}, or place replicas across edge and cloud
-nodes~\cite{zheng2024replica}. Mahmoud et al.~\cite{mahmoud2025rlfawm} are the
-closest in problem statement and use tabular Q-learning over given fragments.
-Our searches found no paper that learns fragmentation and geographic placement
-together for transactional workloads, although they reached IEEE Xplore and the
-ACM Digital Library only through other indexes.
+nodes~\cite{zheng2024replica}. Rodr\'iguez Morffi et al.~\cite{morffi2007qlearning} and Mahmoud et al.~\cite{mahmoud2025rlfawm} allocate given fragments with Q-learning.
+
+Two systems decide both questions. MorphoSys~\cite{abebe2020morphosys} is the closest to our work. It splits, replicates and moves partitions of a transactional database while it runs, by a cost model that it learns online. RLShard~\cite{mehta2023rlshard} is a design in which an agent accepts or rejects a proposed resharding. Neither has a term for the distance between regions, and MorphoSys was evaluated on machines joined by one 10\,Gbps network. What we add is that distance, the price of copying data across it, and a comparison with a tuned rule that is told both. Our searches reached IEEE Xplore and the ACM Digital Library only through other indexes, so we may have missed other systems.
 
 Our second agent follows
 AggreVaTe~\cite{ross2014aggrevate}, which learns the cost-to-go of each action

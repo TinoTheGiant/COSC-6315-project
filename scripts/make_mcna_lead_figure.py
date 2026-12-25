@@ -2,7 +2,7 @@
 
     python scripts/make_mcna_lead_figure.py
 
-One dot per condition, with the 95% paired bootstrap interval over workloads. Prints every number.
+One dot per condition, with the 95% paired interval over workloads (bootstrap; Student t for eight). Prints every number.
 """
 from pathlib import Path
 
@@ -25,8 +25,13 @@ def lead(d: pd.DataFrame, agent: str = "both", cost: str = "cost", key: str = "s
     assert len(rule) == 1, rule
     t = d.pivot_table(index=key, columns="policy", values=cost)
     x = (t[agent] - t[rule[0]]).dropna().to_numpy()
-    m = x[np.random.default_rng(0).integers(0, len(x), (20000, len(x)))].mean(1)
-    return x.mean(), *np.percentile(m, [2.5, 97.5]), int((x < 0).sum()), len(x)
+    if len(x) == 8:      # too few for a percentile bootstrap: Student t
+        half = 2.365 * x.std(ddof=1) / 8 ** 0.5
+        lo, hi = x.mean() - half, x.mean() + half
+    else:
+        m = x[np.random.default_rng(0).integers(0, len(x), (20000, len(x)))].mean(1)
+        lo, hi = np.percentile(m, [2.5, 97.5])
+    return x.mean(), lo, hi, int((x < 0).sum()), len(x)
 
 
 w = pd.read_csv(REC / "weight-test.csv")
@@ -51,7 +56,7 @@ cluster = [("page views, first 8", lead(pv[pv.title.isin(["both-wait", "aware8s-
            ("volatility 4, 2nd training", lead(rp[rp.f0 == "v4"], "repeat2", c, "f1")),
            ("volatility 4, 3rd training", lead(rp[rp.f0 == "v4"], "repeat3", c, "f1"))]
 
-fig, axes = plt.subplots(1, 3, figsize=(7.1, 2.6), gridspec_kw={"width_ratios": [1, 1, 1]})
+fig, axes = plt.subplots(1, 3, figsize=(7.1, 2.15), gridspec_kw={"width_ratios": [1, 1, 1]})
 for ax, title, data in zip(axes, ("Simulator: price of movement", "Simulator: operations, page views", "CockroachDB"),
                            (price, mix, cluster)):
     print(f"\n{title}")
@@ -61,7 +66,7 @@ for ax, title, data in zip(axes, ("Simulator: price of movement", "Simulator: op
         ax.plot(mean, i, "o" if hi < 0 else "s" if lo > 0 else "D", color=color, ms=4, mec="white", mew=0.5)
         print(f"{name:<36} {mean:+.3f} [{lo:+.3f}, {hi:+.3f}] {won}/{n}")
     ax.axvline(0, color=INK, lw=0.7)
-    ax.set_yticks(range(len(data)), [n for n, _ in data], fontsize=6.4 if len(data) > 10 else 7)
+    ax.set_yticks(range(len(data)), [n for n, _ in data], fontsize=5.9 if len(data) > 10 else 6.8)
     ax.invert_yaxis()
     ax.set_ylim(len(data) - 0.4, -0.6)
     ax.set_title(title, fontsize=8)

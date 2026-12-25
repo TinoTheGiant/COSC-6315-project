@@ -36,7 +36,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parent),
                 str(Path(__file__).resolve().parent.parent / "src")]
 import run_experiment as R  # noqa: E402
 from fragalloc.config import FragAllocConfig  # noqa: E402
-from fragalloc.policies import CostAwarePolicy  # noqa: E402
+from fragalloc.policies import CostAwarePolicy, PricedFollowPolicy  # noqa: E402
 from fragalloc.simulator import ClusterSimulator, SlowCopySimulator  # noqa: E402
 
 
@@ -86,6 +86,9 @@ def register(policy: str, cfg) -> str:
             h, split = float(policy[5:].rstrip("s")), policy.endswith("s")
             R.POLICY_FACTORIES[policy] = lambda space, seed: CostAwarePolicy(
                 space, horizon=h, allow_split=split)
+        if policy.startswith("priced") and policy not in R.POLICY_FACTORIES:
+            hp = float(policy[6:])
+            R.POLICY_FACTORIES[policy] = lambda space, seed: PricedFollowPolicy(space, horizon=hp)
         return policy
     kind, path, name = policy.split(":")
     if kind == "agent":

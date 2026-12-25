@@ -14,8 +14,7 @@ baseline works in this way.
 
 Schism~\cite{curino2010schism} partitions a graph whose edges join tuples used by the same
 transaction. E-Store~\cite{taft2014estore} places a few hot ranges individually, and
-Clay~\cite{serafini2016clay} migrates blocks built around hot tuples. All three decide from
-the observed workload, for clusters where distance is not a concern.
+Clay~\cite{serafini2016clay} migrates blocks built around hot tuples. All three decide from the observed workload, for clusters where distance is not a concern. DYFRAM~\cite{hauglid2010dyfram} fragments, replicates and reallocates tables from the recent accesses of each site, by rule.
 Atrey et al.~\cite{atrey2019unifying} solve placement and replication together for
 clouds in several regions. Akkio~\cite{annamalai2018akkio}, SLOG~\cite{ren2019slog} and
 Fluidity~\cite{kostler2023fluidity} place data by where it is accessed, and
@@ -29,19 +28,16 @@ for distance and leaves the placement fixed.
 
 \subsection{Learned administration and placement}
 
-Learned policies have replaced hand-written administration in the tuning of configuration
-parameters~\cite{zhang2019cdbtune} and in query optimization~\cite{marcus2019neo}.
+Learned policies have been applied to the tuning of configuration parameters~\cite{zhang2019cdbtune} and to query optimization~\cite{marcus2019neo}.
 UDO~\cite{wang2021udo} separates parameters that are expensive to change from cheap ones, the
 distinction we draw between copying a replica and moving a lease.
 
 
 RLRP~\cite{lu2022rlrp} places replicas in an object
 store with a Deep Q-Network, for load fairness within one cluster. Others learn how to partition cloud tables~\cite{hilprecht2020partitioning}, assign shards~\cite{eldeeb2022neuroshard}, balance load by changing replicas step by step~\cite{costafilho2020adaptive}, or place replicas across edge and cloud
-nodes~\cite{zheng2024replica}. Mahmoud et al.~\cite{mahmoud2025rlfawm} are the
-closest in problem statement and use tabular Q-learning over given fragments.
-Our searches found no paper that learns fragmentation and geographic placement
-together for transactional workloads, although they reached IEEE Xplore and the
-ACM Digital Library only through other indexes.
+nodes~\cite{zheng2024replica}. Rodr\'iguez Morffi et al.~\cite{morffi2007qlearning} and Mahmoud et al.~\cite{mahmoud2025rlfawm} allocate given fragments with Q-learning.
+
+Two systems decide both questions. MorphoSys~\cite{abebe2020morphosys} is the closest to our work. It splits, merges, replicates and moves partitions of a transactional database while it runs, and chooses greedily with a cost model that it learns online by linear regression. RLShard~\cite{mehta2023rlshard} is a design in which an agent accepts or rejects the resharding that a graph partitioner proposes. Neither has a term for the distance between regions, and MorphoSys was evaluated on machines joined by one 10\,Gbps network. What we add is that distance, the price of copying data across it, and a comparison with a tuned rule that is told both. We have not compared against MorphoSys itself. Our searches reached IEEE Xplore and the ACM Digital Library only through other indexes, so we may have missed other systems.
 
 Our second agent follows
 AggreVaTe~\cite{ross2014aggrevate}, which learns the cost-to-go of each action

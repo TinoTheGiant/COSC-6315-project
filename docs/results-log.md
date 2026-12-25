@@ -1826,3 +1826,29 @@ The rule asked for 1% on both workloads at weight 0.3, so the paper's agent stay
 On the 12 new page-view periods the paper's agent is level with the tuned rule (-0.000 [-0.008, 0.008], 6 of 12). Pooled over all 75 test periods the lead is 0.0098 [0.0045, 0.0151], 0.8%, 50 of 75. The paper now quotes this instead of 1.0% over 63.
 
 At weight 1.0 and volatility 1 the paper's agent led the rule by only -0.012 [-0.032, 0.008] on these seeds, against -0.028 (interval below zero) in the weight test.
+
+## Plan: where the rule's lead over follow traffic comes from, written before it was run (25 December)
+
+A review found that the paper's sentence "most of the gain comes from pricing movement" was not shown, because the tuned rule also knows the full cost model and may split. The simulator separates the steps: follow traffic; the same signal with movement priced (`priced<h>`, `PricedFollowPolicy`); the cost-aware rule without splits; with splits. Each step's horizon is tuned on the 16 tuning episodes over 0.25 to 64 windows at each volatility and on page views, weight 0.3. They then run on the workloads of Tables I and III (seeds 5000 to 5031 and `wikipedia-hours-test.npz`). These have been used before; no choice about the agent depends on this, and the result is reported whichever way it falls.
+
+**Result.** Simulator, 32 workloads each. Differences from follow traffic (`results/recorded/pricing-steps.csv`; tuned horizons in brackets):
+
+| | follow | priced only | tuned rule of the paper | lead of the rule | from pricing |
+|---|---|---|---|---|---|
+| volatility 0.5 | 1.296 | 1.308 (64) | 1.183 | 0.113 | -0.012 |
+| volatility 1 | 1.357 | 1.367 (64) | 1.317 | 0.040 | -0.010 |
+| volatility 2 | 1.542 | 1.459 (0.25) | 1.416 | 0.126 | 0.084 |
+| volatility 4 | 1.761 | 1.464 (0.25) | 1.443 | 0.318 | 0.297 |
+| page views | 1.317 | 1.281 (8) | 1.192 | 0.125 | 0.036 |
+
+Pricing movement explains most of the rule's gain only when demand moves fast. The old sentence was wrong and is replaced: a tuned rule with the same cost model obtains most of the agent's gain over follow traffic in every condition but volatility 1 (0.113 of 0.154, 0.040 of 0.155, 0.126 of 0.192, 0.318 of 0.366, 0.125 of 0.141).
+The wider grid also found a better rule at volatility 0.5: 64 windows with splits, 1.175 instead of 1.183. The synthetic agent's lead there is then 0.033 [0.019, 0.047], not 0.040.
+
+## Fixes after the adversarial review (25 December)
+
+- Intervals from 8, 12, 16 or 43 workloads: Student t for up to 30, `scripts/paper_intervals.py`. The percentile bootstrap was too narrow with eight.
+- The 16 page-view periods run on CockroachDB favor the agent in the simulator too (2.0%, against 0.8% over all 75), so 3.6% and 0.8% are not like for like.
+- A rule that sets its own horizon and the agent with its network zeroed: run by the reviewing session, `results/recorded/self-setting-rule-test.csv`, scripts in the project folder `strengthening/review-baseline/`.
+- Gigabytes on the cluster are calculated from replicas moved, scaled to 60 GB; the table holds 4,096 rows of 64 bytes.
+- MorphoSys (PVLDB 2020) and RLShard (AIDB 2023) read in full: both decide fragmentation and allocation, neither has a distance term.
+- Fig. 2 and the unstable-network table left the paper to make room; the numbers are in the text and in Fig. 2 (was 3).
