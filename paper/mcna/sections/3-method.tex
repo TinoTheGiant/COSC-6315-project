@@ -140,7 +140,8 @@ demand on the shard and its neighbors, the placement, the distance to the target
 region, what the move would have saved in earlier windows, its movement charge,
 and how far demand has shifted. What it learns about one shard therefore applies
 to all. It was trained on 32{,}000 states with the volatility drawn between 0.4
-and 5, which it is never told. The agent averages six networks and copies or
+and 5, which it is never told. In half of the training episodes the price $w$ is
+drawn between 0.1 and 1.5, and $w$ is one of the features. The agent averages six networks and copies or
 splits a shard only if the predicted saving exceeds a margin that grows with the
 recent shift in demand. A second version, the \emph{retrained} agent, adds 32{,}000
 states from 75 overlapping episodes of page views between March and August 2024 to the synthetic

@@ -1785,3 +1785,15 @@ training states were never collected with the page-view agent itself driving.
   0.3 (the paper's) and 1.0.
 - Unchanged rule: the paper's agent is replaced only if the winner costs at least 1% less on
   both workloads at weight 0.3. This replaces the plan for the last hill climb above.
+
+## The repeat trainings on CockroachDB (25 December)
+
+Eight page-view periods and synthetic seeds 9000 to 9007 at volatility 4, default lease settings. One episode of the paper's agent (page views, period 2) is missing because its cluster did not start correctly, and is being rerun.
+
+| Agent | Page views, cost minus the tuned rule | Volatility 4, cost minus the tuned rule |
+|---|---|---|
+| Paper's agent | -0.042 [-0.060, -0.024], 7 of 7 | -0.139 [-0.225, -0.058], 7 of 8 |
+| Repeat 2 | -0.038 [-0.061, -0.014], 7 of 8 | -0.133 [-0.206, -0.068], 8 of 8 |
+| Repeat 3 | -0.041 [-0.055, -0.023], 7 of 8 | -0.124 [-0.198, -0.054], 7 of 8 |
+
+All three trainings beat the rule on both workloads, and no repeat differs clearly from the paper's agent. The result does not depend on one lucky training.
