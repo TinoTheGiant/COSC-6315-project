@@ -39,12 +39,12 @@ Static hash            & 2.019 & 2.021 & 2.031 & 2.031 \\
 \end{tabular}
 \end{table}
 
-\textbf{The Deep Q-Network does not earn its place.} Table~\ref{tab:sim} gives
+\textbf{The Deep Q-Network loses to both rules.} Table~\ref{tab:sim} gives
 the result. At volatility 4, where it was trained, the Deep Q-Network is 15\%
 faster than static hashing and moves 198\,GB against 895\,GB for follow traffic.
-Even so its cost is above that of follow traffic, and far above that of the cost-aware rule, which moves almost nothing.
+Its cost is above that of follow traffic, and far above that of the cost-aware rule, which moves almost no data.
 
-\textbf{The look-ahead agent does.} It has the lowest cost at every volatility.
+\textbf{The look-ahead agent beats both rules.} It has the lowest cost at every volatility.
 Against the rule tuned for that volatility the difference is 0.040, 0.114, 0.066
 and 0.048 (intervals [0.026, 0.057], [0.096, 0.133], [0.052, 0.079] and [0.032,
 0.065]), or between 3 and 9\%. The gain is modest, but the rule has to be told
@@ -81,17 +81,17 @@ Static hash          & 2.301 & 2.272 & 2.281 & 2.282 \\
 
 A real database may refuse a move. CockroachDB v25.3 ties a lease to its shard's
 Raft leader, and under our injected latency it refused many lease moves at
-volatility 4. A policy that sees no change asks again. We ran two settings. In the first the database keeps its defaults and a check outside the
+volatility 4. A policy that sees no change repeats its request, so we ran two settings. In the first the database keeps its defaults and a check outside the
 policy leaves a refused shard alone for eight windows. The check applies to every
 policy that moves data. In the second, leader fortification is switched off, after
 which nothing was refused.
 
 Table~\ref{tab:cluster} gives the result. At volatility 1
 the look-ahead agent is ahead in both settings. By default its cost is 0.150 below
-follow traffic, the better of the two rules there ([0.032, 0.268]), and lower on seven of the eight workloads. With fortification off it is 0.171 below ([0.087, 0.255]) and lower on all eight. Splitting pays here too: with splits blocked the
-agent costs 0.126 more ([0.068, 0.184]).
+follow traffic, the better of the two rules there ([0.032, 0.268]), and lower on seven of the eight workloads. With fortification off it is 0.171 below ([0.087, 0.255]) and lower on all eight. Splitting pays here too: the agent costs 0.126 more with splits blocked ([0.068,
+0.184]).
 
-At volatility 4 the picture depends on the setting. With fortification off the
+At volatility 4 the result depends on the setting. With fortification off the
 agent is 0.077 below the cost-aware rule ([0.038, 0.116]) and lower on all eight
 workloads. By default it is lower on seven of the eight and by a similar amount,
 but the interval includes zero ([$-0.046$, 0.201]). Without the check the database
@@ -131,17 +131,16 @@ The test periods are 32 episodes of 200 hours between October 2024 and December
 gives the result.
 
 \textbf{Synthetic training alone does not transfer.} The agent trained only on
-synthetic demand costs more than follow traffic (0.044, [0.026, 0.061]), and
-blocking its splits makes it better, not worse.
+synthetic demand costs more than follow traffic (0.044, [0.026, 0.061]), and it does better without splits.
 
-\textbf{Training on earlier weeks repairs it.} The retrained agent has the lowest
+\textbf{Training on earlier weeks corrects this.} The retrained agent has the lowest
 cost. It is 0.017 below the tuned rule ([0.008, 0.026]) and lower on 24 of the 32
 periods. The gain is clear but is only 1.4\%. Against follow traffic
 it is 0.141 lower ([0.123, 0.161]) on all 32 periods. Splitting pays for both: it
 is worth 0.053 to the agent ([0.038, 0.069]) and 0.072 to the rule ([0.052,
 0.092]).
 
-\textbf{One agent for both workloads has a price.} On 32 further synthetic workloads
+\textbf{One agent for both workloads loses some lead.} On 32 further synthetic workloads
 the retrained agent still beats the tuned rule at volatilities 0.5 and 1, by 0.043
 ([0.031, 0.056]) and 0.081 ([0.065, 0.097]). At 2 and 4 it is level with the rule
 ($-0.005$ and $+0.003$, both intervals including zero) and costs 0.051 more than
@@ -156,8 +155,7 @@ more ([0.069, 0.196]). CockroachDB refused only two of the agent's 200 actions o
 31 periods that lie between the first ones. In the simulator the agent leads by only
 0.006 there and the interval includes zero ([$-0.002$, 0.014]). On 12 periods from late 2023, before the training weeks, the two are level. Over all 75 periods the lead is 0.010 ([0.005, 0.015]), or 0.8\%, but over the 43 later ones alone it is not certain (0.005, [$-0.002$, 0.011]). On CockroachDB the first result repeats: over
 eight of the new periods the agent costs 1.335 and the rule 1.384, a difference of 0.049 ([0.025, 0.073]), and the agent is lower on all eight. Over the 16 periods run on both, the lead is 3.6\% on CockroachDB and 2.0\% in the simulator, so these periods happen to suit the agent. We also ran both on eight new
-synthetic workloads at volatility 4 with default lease settings. The simulator has them
-level there. On the cluster the agent costs 1.623 and the rule 1.793, a difference of 0.170 ([0.063, 0.278]), again lower on all eight. The rule had 17 moves refused per episode and the agent 3, which may explain part of this gap.
+synthetic workloads at volatility 4 with default lease settings. In the simulator the two are level there. On the cluster the agent costs 1.623 and the rule 1.793, a difference of 0.170 ([0.063, 0.278]), again lower on all eight. The rule had 17 moves refused per episode and the agent 3, which may explain part of this gap.
 
 \subsection{Q5: how far does the result carry?}\label{sec:robust}
 
@@ -193,7 +191,7 @@ less than the rule at the lower loss ([0.040, 0.076]) and 0.061 less at the high
 
 \textbf{The mix of operations.} We replayed 31 page-view periods in the simulator with
 four other mixes and tuned the rule again for each. The agent was not retrained. It
-stays below follow traffic in all four, by 0.121 to 0.256. It does not keep its lead over the
+stays below follow traffic in all four, by 0.121 to 0.256. It loses its lead over the
 rule. With 99\% reads and 5\% transactions it costs 0.029 more ([0.022, 0.035]), and
 with 50\% reads and 20\% transactions 0.015 more ([0.008, 0.022]). With 50\%
 transactions the two are level at both 80\% and 50\% reads. The rule prices each move with a cost
