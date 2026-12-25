@@ -42,7 +42,7 @@ import pandas as pd  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from score_agent import (  # noqa: E402
-    REFERENCE, SPLITS, build, decision_ms, paired, parts, run, score)
+    REFERENCE, SPLITS, VOLATILITIES, build, decision_ms, paired, parts, run, score)
 
 #: Every setting the climb may change, and the values it may take. A step is one
 #: place up or down; ``weights`` may jump to any of the trainings given.
@@ -93,6 +93,8 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     ap.add_argument("--reference", default=str(REFERENCE), help="agent to start from and score against")
     ap.add_argument("--trace", default=None, help="recorded workload that cost must not rise on")
+    ap.add_argument("--dear-weight", type=float, default=0.0,
+                    help="migration weight at which cost must not rise either (0: skip)")
     ap.add_argument("--rounds", type=int, default=60, help="most rounds in this call")
     ap.add_argument("--seed", type=int, default=0, help="order in which steps are tried")
     ap.add_argument("--workers", type=int, default=mp.cpu_count())
@@ -136,9 +138,21 @@ def main() -> None:
         best = first if state["best"] == state["reference"] else {
             s: measure(state["best"], s, ms[1]) for s in ("climb", "check")}
 
+        def cost_on(spec: dict, seeds, *where) -> float:
+            return run(pool, spec, seeds, blocked=False, accuracy=False, volatilities=where).cost.mean()
+
         def trace_cost(spec: dict) -> float:
-            return (run(pool, spec, range(16), blocked=False, accuracy=False, volatilities=(a.trace,)).cost.mean()
-                    if a.trace else 0.0)
+            return cost_on(spec, range(16), a.trace) if a.trace else 0.0
+
+        def dear_cost(spec: dict) -> dict[str, float]:
+            """Cost where moving data is dear, on workloads the agent is not chosen on."""
+            if not a.dear_weight:
+                return {}
+            out = {"dear_synthetic": cost_on(spec, SPLITS["check"], *((v, a.dear_weight) for v in VOLATILITIES))}
+            if a.trace:
+                out["dear_trace"] = cost_on(spec, range(16), (a.trace, a.dear_weight))
+            return out
+        best_dear = dear_cost(state["best"])
         best_trace = trace_cost(state["best"])
 
         for _ in range(a.rounds):
@@ -177,9 +191,16 @@ def main() -> None:
                 row["trace_cost"] = round(trace_cost(new), 4)
                 if row["trace_cost"] > best_trace + TRACE_SLACK:
                     why = "cost rose on the recorded traffic"
+            if a.dear_weight and not why:
+                dear = dear_cost(new)
+                row |= {k: round(v, 4) for k, v in dear.items()}
+                if any(v > best_dear[k] + TRACE_SLACK for k, v in dear.items()):
+                    why = "cost rose at the high migration weight"
             row |= {"kept": not why, "why": why or "kept"}
             if not why:
                 state["best"], best = new, seen
+                if a.dear_weight:
+                    best_dear = {k: min(v, best_dear[k]) for k, v in dear.items()}
                 best_trace = min(best_trace, row.get("trace_cost", best_trace))
                 winner = build(new)
                 winner.save(out / "best.npz")

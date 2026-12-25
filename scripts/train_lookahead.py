@@ -43,8 +43,13 @@ def rollout_horizon(volatility: float) -> float:
     return 16.0 if volatility <= 1.2 else 4.0 if volatility <= 2.0 else 1.0
 
 
+def tuned_horizon(volatility: float) -> float:
+    """The same, read off the horizons that won the later tuning runs (docs/results-log.md)."""
+    return 32.0 if volatility <= 0.7 else 16.0 if volatility <= 1.4 else 2.0 if volatility <= 2.8 else 0.5
+
+
 def collect_worker(job) -> list[tuple]:
-    worker, n_states, windows, volatility, policy_path, seed, trace, plan = job
+    worker, n_states, windows, volatility, policy_path, seed, trace, plan, hard, teacher = job
     rng = np.random.default_rng((seed, worker))
     adaptive = volatility is None
     policy = LookaheadPolicy.load(policy_path) if policy_path else LookaheadPolicy([], 0.0)
@@ -55,6 +60,8 @@ def collect_worker(job) -> list[tuple]:
         v = float(np.exp(rng.uniform(np.log(0.4), np.log(5.0)))) if adaptive else volatility
         w = (float(np.exp(rng.uniform(np.log(0.1), np.log(1.5))))
              if adaptive and rng.random() < 0.5 else cfg.reward.w_migration)
+        if hard and rng.random() < 0.5:               # medium drift, dear moves: where the agent lost
+            v, w = (float(np.exp(rng.uniform(*np.log(r)))) for r in ((1.4, 3.0), (0.3, 1.5)))
         cfg = cfg.evolve(workload=replace(cfg.workload, volatility=v, trace=trace or ""),
                          cost=replace(cfg.cost, read_consistency="primary_only"),
                          reward=replace(cfg.reward, w_migration=w))
@@ -63,7 +70,7 @@ def collect_worker(job) -> list[tuple]:
         # The driver may be an agent without the plan columns; it gets its own view.
         own = features if policy.plan == features.plan else ActionFeatures(
             cfg, sim.topology, policy.lags, policy.plan)
-        horizon = TRACE_HORIZON if trace else rollout_horizon(v) if adaptive else 1.0
+        horizon = TRACE_HORIZON if trace else teacher(v) if adaptive else 1.0
         rule = PricedFollowPolicy(sim.action_space, horizon=horizon) if (
             adaptive and rng.random() < (0.3 if policy.networks else 0.7)) else None
         workload = int(rng.integers(episodes) if trace else rng.integers(*TRAIN_SEEDS))
@@ -91,7 +98,8 @@ def collect_worker(job) -> list[tuple]:
 
 def collect(args) -> None:
     n = args.workers
-    jobs = [(k, -(-args.states // n), args.windows, None if args.adaptive else args.volatility, args.policy, args.seed, args.trace, args.plan)
+    jobs = [(k, -(-args.states // n), args.windows, None if args.adaptive else args.volatility, args.policy, args.seed, args.trace, args.plan,
+             args.hard, tuned_horizon if args.tuned_teacher else rollout_horizon)
             for k in range(n)]
     with mp.Pool(n) as pool:
         data = sum(pool.map(collect_worker, jobs), [])
@@ -186,6 +194,9 @@ if __name__ == "__main__":
     c.add_argument("--trace", default=None, help="replay this recorded workload (fragalloc.trace)")
     c.add_argument("--plan", action="store_true",
                    help="add what each action saves on a demand forecast (needs --adaptive)")
+    c.add_argument("--hard", action="store_true",
+                   help="draw half of the episodes at volatility 1.4 to 3 and weight 0.3 to 1.5")
+    c.add_argument("--tuned-teacher", action="store_true", help="roll out with tuned_horizon")
     c.add_argument("--policy", default=None, help="agent .npz that drives the episodes")
     c.add_argument("--seed", type=int, default=0)
     c.add_argument("--workers", type=int, default=mp.cpu_count())

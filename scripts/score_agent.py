@@ -66,14 +66,21 @@ TRACE_HORIZON = 12.0
 
 def rollout_horizon(volatility: float | str) -> float:
     """As in scripts/train_lookahead.py."""
+    if isinstance(volatility, tuple):
+        volatility = volatility[0]
     if isinstance(volatility, str):
         return TRACE_HORIZON
     return 16.0 if volatility <= 1.2 else 4.0 if volatility <= 2.0 else 1.0
 
 
 def config(volatility: float | str) -> FragAllocConfig:
-    """The synthetic workload at a volatility, or the recorded one in a trace file."""
+    """The synthetic workload at a volatility, or the recorded one in a trace file.
+
+    A pair ``(volatility, weight)`` also sets the migration weight."""
     cfg = FragAllocConfig()
+    if isinstance(volatility, tuple):
+        volatility, weight = volatility
+        cfg = cfg.evolve(reward=replace(cfg.reward, w_migration=weight))
     workload = (replace(cfg.workload, trace=volatility) if isinstance(volatility, str)
                 else replace(cfg.workload, volatility=volatility))
     return cfg.evolve(workload=workload,

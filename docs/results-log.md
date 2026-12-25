@@ -1741,3 +1741,30 @@ minus the rule tuned for that weight and condition:
   demand drifts fast and moves are dear. On page views at the higher weights the
   page-view agent does slightly worse told the truth than told 0.30.
 - The rule is retuned for every cell of this table; the agent is one set of networks.
+
+## Plan for the last training round, written before it was run (25 December 2026)
+
+Tino asked for one more round of training, evaluation and hill climbing. The target is the weak
+spot of the weight test: the page-view agent loses to the tuned rule at volatility 2 when
+moving data is dear, and only ties it on page views. A likely reason is that its synthetic
+training states were never collected with the page-view agent itself driving.
+
+- Two trainings, each starting from the paper's agent and its data. In each of four rounds the
+  current agent drives 8,000 new synthetic states and 4,000 new page-view states (March to
+  July 2024), and three networks are fitted to all data so far. Half of the synthetic episodes
+  are drawn at volatility 1.4 to 3 and weight 0.3 to 1.5 (`--hard`).
+- They differ in one thing: training B plays out its look-ahead with the horizons that won
+  the later tuning runs (`--tuned-teacher`), training A with the ones used so far.
+- After each round: cost on tuning seeds 1000 to 1015 and the page-view tuning episodes, at weights
+  0.3 and 1.0. This is for reading progress and choosing candidates, not for claims.
+- The hill climb starts from the paper's agent. It may take any of: the two repeat trainings,
+  the last two rounds of A and B, and those voting with the paper's agent. A step must raise the
+  score, and must not raise cost on the climb and check workloads, on the page-view tuning episodes, or on
+  either at weight 1.0 (`--dear-weight 1.0`), nor lose more than one point of accuracy.
+- The winner is tested once: seeds 9300 to 9331 at each volatility, and 12 page-view periods
+  from September 2023 to February 2024 (`wikipedia-hours-2023.npz`), which no run has used.
+  They come before the training weeks, not after. There are only 12 because the source has
+  no United States data before 19 September 2023 and gaps in October and November. Weights
+  0.3 (the paper's) and 1.0.
+- Unchanged rule: the paper's agent is replaced only if the winner costs at least 1% less on
+  both workloads at weight 0.3. This replaces the plan for the last hill climb above.

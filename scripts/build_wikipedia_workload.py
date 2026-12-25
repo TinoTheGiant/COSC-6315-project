@@ -146,6 +146,12 @@ SETS = {
     "hours-valid": (spaced("2024-08-08", "2024-09-18", 8), True),
     # The gaps between the test episodes, for any agent made after hours-test was used.
     "hours-test2": ([d + dt.timedelta(12) for d in spaced("2024-10-15", "2026-12-08", 32)[:-1]], True),
+    # Before every other set, for the last training round, once all later weeks were used. The
+    # source has no United States data until 19 September 2023, a gap on 25 October and in
+    # 13 to 27 November, and other countries from 15 February 2024: those days are left out.
+    "hours-2023": ([dt.date.fromisoformat(d) for d in (
+        "2023-09-21", "2023-09-30", "2023-10-09", "2023-10-27", "2023-11-29", "2023-12-08", "2023-12-17",
+        "2023-12-26", "2024-01-04", "2024-01-13", "2024-01-22", "2024-01-31")], True),
     "days-tune": ([dt.date(2024, 3, 2)], False),
     "days-test": ([dt.date(2024, 9, 25), dt.date(2025, 4, 19), dt.date(2025, 11, 11),
                    dt.date(2026, 5, 28)], False),
