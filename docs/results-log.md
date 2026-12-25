@@ -1676,3 +1676,15 @@ A winner is tested once on seeds 9300 to 9331. All recorded page-view periods ha
 used, so there it can only be checked on used ones, and the log must say so. The paper's agent
 stays unless the gain is at least 1% on both workloads (Tino's decision of 24 December
 to keep it, and the scope above).
+
+## The rule's settings for the weight test, chosen on tuning runs (25 December 2026)
+
+Lowest mean cost over 16 tuning episodes (`s`: may split):
+
+| Weight | 0.5 | 1 | 2 | 4 | page views |
+|---|---|---|---|---|---|
+| 0.1 | aware64s | aware32 | aware0.5 | aware0.25 | aware4s |
+| 0.6 | aware64s | aware4s | aware2 | aware0.25 | aware16s |
+| 1.0 | aware64s | aware4s | aware2 | aware0.25 | aware32s |
+
+At volatility 0.5 the longest horizon tried won, by 0.003 or less over 32 windows.
