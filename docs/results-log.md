@@ -1852,3 +1852,5 @@ The wider grid also found a better rule at volatility 0.5: 64 windows with split
 - Gigabytes on the cluster are calculated from replicas moved, scaled to 60 GB; the table holds 4,096 rows of 64 bytes.
 - MorphoSys (PVLDB 2020) and RLShard (AIDB 2023) read in full: both decide fragmentation and allocation, neither has a distance term.
 - Fig. 2 and the unstable-network table left the paper to make room; the numbers are in the text and in Fig. 2 (was 3).
+
+**Refused moves and the retrained agent at volatility 4 (CockroachDB, seeds 9000 to 9007, fortification off).** Agent 1.583, rule 1.643: -0.060 [-0.100, -0.020], 7 of 8, nothing refused. With default settings the gap on the same workloads was -0.170. Refusals therefore account for about two thirds of it, and the agent stays ahead without them. File `cluster-retrained-fortification-off.csv`.

@@ -62,3 +62,4 @@ for v, ps in ((1.0, ("follow", "aware32")), (4.0, ("follow", "aware"))):
         show(f"{p}, volatility {v:g}, off", *lead(o[o.volatility == v], "adaptive", p, K))
 show("splits blocked, volatility 1, off", lead(o[o.volatility == 1.0], "adaptive", "adaptive-nosplit", K)[0])
 show("rule, volatility 4, no check", *lead(d[d.volatility == 4.0], "adaptive", "aware", K))
+show("retrained, rule, volatility 4 (9000+), off", *lead(read("cluster-retrained-fortification-off"), "both", "aware", K))
