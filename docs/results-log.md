@@ -1688,3 +1688,23 @@ Lowest mean cost over 16 tuning episodes (`s`: may split):
 | 1.0 | aware64s | aware4s | aware2 | aware0.25 | aware32s |
 
 At volatility 0.5 the longest horizon tried won, by 0.003 or less over 32 windows.
+
+## The unstable network: the order and the lead hold (25 December 2026)
+
+`results/recorded/cluster-unstable.csv`, eight page-view periods of
+`wikipedia-hours-test2-8.npz` at each level, default settings, jitter 10% of each delay:
+
+| | agent | tuned rule | follow | static | agent minus rule | agent minus follow |
+|---|---|---|---|---|---|---|
+| no jitter, no loss (earlier) | 1.335 | 1.384 | | | -0.049 [-0.067, -0.030], 8 of 8 | |
+| loss 0.1% | 1.372 | 1.430 | 1.554 | 1.909 | -0.058 [-0.071, -0.044], 8 of 8 | -0.182 [-0.226, -0.138], 8 of 8 |
+| loss 1% | 1.475 | 1.536 | 1.667 | 2.061 | -0.061 [-0.085, -0.040], 8 of 8 | -0.192 [-0.236, -0.148], 8 of 8 |
+
+Relative to the rule the lead is 3.6%, 4.0% and 3.9%. An unstable network makes every
+policy slower and leaves the order as it was. Refused actions stayed at one per episode or
+fewer on average.
+
+Four of the 16 jobs lost one or more episodes at setup, before anything was measured
+(a placement that did not take, or stores numbered against the harness's assumption). Only
+the missing episodes were run again, one of them twice for the same reason, so in three
+periods the policies did not share a runner.
