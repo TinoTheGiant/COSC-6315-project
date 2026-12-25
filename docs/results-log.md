@@ -1742,6 +1742,23 @@ minus the rule tuned for that weight and condition:
   page-view agent does slightly worse told the truth than told 0.30.
 - The rule is retuned for every cell of this table; the agent is one set of networks.
 
+## The two repeat trainings in the simulator: the page-view result repeats (25 December 2026)
+
+`results/recorded/repeat-trainings.csv`: seeds 9200 to 9231 at each volatility, and both page-view
+test sets (used before, by the paper's agent). Mean cost, and each training minus the tuned rule:
+
+| Workload | rule | paper's agent | repeat 2 | repeat 3 | paper's - rule | repeat 2 - rule | repeat 3 - rule |
+|---|---|---|---|---|---|---|---|
+| page views, first 32 | | 1.176 | 1.174 | 1.177 | | | |
+| page views, other 31 | | 1.175 | 1.171 | 1.172 | | | |
+| volatility 0.5 | 1.192 | 1.145 | 1.150 | 1.151 | -0.046 [-0.062, -0.031] | -0.042 [-0.057, -0.027] | -0.041 [-0.055, -0.029] |
+| volatility 1 | 1.324 | 1.222 | 1.221 | 1.230 | -0.102 [-0.123, -0.081] | -0.103 [-0.121, -0.084] | -0.094 [-0.112, -0.076] |
+| volatility 2 | 1.433 | 1.423 | 1.390 | 1.409 | -0.010 [-0.031, 0.012] | -0.043 [-0.059, -0.027] | -0.023 [-0.039, -0.006] |
+| volatility 4 | 1.470 | 1.450 | 1.428 | 1.473 | -0.020 [-0.043, 0.001] | -0.042 [-0.062, -0.023] | 0.003 [-0.018, 0.023] |
+
+On page views the three trainings differ by at most 0.004. On synthetic demand all three beat
+the rule at volatility 0.5 and 1. At 2 and 4 the result depends on the training: ahead or level.
+
 ## Plan for the last training round, written before it was run (25 December 2026)
 
 Tino asked for one more round of training, evaluation and hill climbing. The target is the weak
