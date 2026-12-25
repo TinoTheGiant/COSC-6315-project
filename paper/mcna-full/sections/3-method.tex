@@ -1,0 +1,174 @@
+\section{System Model and Methodology}\label{sec:method}
+
+\subsection{Placement decisions and their cost}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  node distance=3mm,
+  box/.style={draw, rounded corners=1pt, align=center, font=\scriptsize,
+              minimum width=28mm, inner sep=1.6mm},
+  title/.style={font=\scriptsize\bfseries},
+  parity/.style={<->, >={Stealth[length=1.6mm]}, dashed, gray},
+  note/.style={font=\scriptsize, black!65, align=center}
+]
+
+% Left column: the simulator.
+\node[title] (simtitle) {Simulator};
+\node[box, below=2mm of simtitle] (simwork) {moving demand\\256 cells, 6 regions};
+\node[box, below=of simwork] (simcost) {analytic cost model\\reads, writes, 2PC};
+\node[box, below=of simcost] (simobs) {observation encoder};
+
+% Right column: the real cluster.
+\node[title, right=31mm of simtitle] (clutitle) {CockroachDB cluster};
+\node[box, below=2mm of clutitle] (cluwork) {load generator\\6 nodes, netem latency};
+\node[box, below=of cluwork] (clucost) {measured latency\\from real transactions};
+\node[box, below=of clucost] (cluobs) {observation encoder};
+
+% The three parity constraints.
+\draw[parity] (simwork) -- node[note, above] {action space} node[note, below] {261 actions} (cluwork);
+\draw[parity] (simcost) -- node[note, above] {cost structure} (clucost);
+\draw[parity] (simobs) -- node[note, above] {observation space} (cluobs);
+
+% The agent, underneath, moving left to right.
+\node[box, below=6mm of $(simobs)!0.5!(cluobs)$, minimum width=62mm]
+  (agent) {learned policy\\trained on the left, runs unchanged on the right};
+\draw[->, >={Stealth[length=1.6mm]}] (simobs) -- (agent);
+\draw[->, >={Stealth[length=1.6mm]}] (cluobs) -- (agent);
+
+\end{tikzpicture}
+\caption{The simulator and the cluster share the action space, the cost structure
+and the observation, so a policy trained in one runs in the other without change.}
+\label{fig:architecture}
+\end{figure}
+
+Policies are trained and tuned in a simulator and then run on a real cluster
+(Fig.~\ref{fig:architecture}). A cluster has six regions with one database node each. The keyspace is divided
+into 256 cells, and a \emph{shard} is a contiguous run of cells. Each shard has
+three replicas in different regions. One is the \emph{primary}, which
+CockroachDB calls the leaseholder, and it serves the shard's reads and writes.
+A placement therefore has three parts: which region holds each primary, which
+regions hold the other replicas, and where the shard boundaries fall. We treat
+them as one problem because a split is only useful if the two halves are then
+placed differently.
+
+The simulator computes latency from a matrix of round trips between regions. A
+read pays the round trip to the primary. A write also waits for a majority of
+the replicas. A transaction whose shards have primaries in several regions pays
+two further round trips for the two-phase commit. The matrix holds
+representative values for six public cloud regions, between 20 and 225\,ms, and
+was not taken from a measurement campaign.
+
+\subsection{The workloads}\label{sec:workloads}
+
+\textbf{Synthetic.} Each cell has an angle on a circle, as do the regions, and
+most of its traffic comes from the regions near that angle. The whole field
+rotates, and random spikes multiply the traffic of one region. Cell popularity
+follows a Zipf distribution. One parameter, the \emph{volatility}, scales the
+rotation and the spikes together. At volatility 1 the field turns once in 96
+windows and at volatility 4 once in 24.
+
+\textbf{Page views.} The second workload replays Wikipedia's published views per
+day, page and country~\cite{adeleye2023wikipedia}. Pages are ordered by language
+edition and page number and cut into 256 cells of equal page count, using only
+the day before an episode starts. Each country is assigned to its nearest
+region, with the United States divided 76 to 24 between its two regions by
+population. At the scale of days the demand hardly moves: the busiest region
+changes for 1.4\% of the cells from one day to the next. We therefore use
+windows of one hour and spread each country's views over its local day with the
+average rhythm of five language editions that are each read almost entirely
+from one country. Which pages are read, from where, and on which day is thus
+recorded. The assumption is that every country shares one daily rhythm.
+
+In both workloads 20\% of the requests are transactions over three nearby cells
+and 80\% of the operations are reads.
+
+\subsection{The decision problem}\label{sec:decision}
+
+Time is divided into decision windows. In each window a policy sees the demand
+of the window just finished and takes one of 261 actions: move the primary of a
+shard to a region that already has a replica (\textsc{move\_lease}, which moves
+no data), place a replica in a region in exchange for the replica furthest from
+it (\textsc{move\_replica\_to}), split a shard at its midpoint
+(\textsc{split}, up to 20 shards), or do nothing. All policies are judged by one
+objective cost per episode of 200 windows,
+\begin{equation}
+c = \frac{\ell}{100} + w\,\frac{g}{2000} + 0.10\,b ,
+\label{eq:objective}
+\end{equation}
+where $\ell$ is the mean latency in milliseconds, $g$ the data moved in
+gigabytes, $b$ the load imbalance between regions, and $w=0.30$ the price of
+movement unless stated.
+
+\subsection{Baselines}
+
+\textbf{Static hash} never moves anything. \textbf{Follow traffic} moves the
+worst placed shard towards its traffic in every window and ignores the price.
+\textbf{Lion-style} is a planner after Lion~\cite{lion2024} without its workload
+predictor. It groups shards that are used together every ten windows.
+
+The \textbf{cost-aware rule} is told what the learners are trained on. It scores
+every relocation with the cost model on the demand just seen, multiplies the
+saving per window by a horizon $h$, subtracts the movement charge
+of~(\ref{eq:objective}), and issues the best relocation if the result is
+positive. A variant may also split a shard and relocate one half. We chose $h$
+and the variant for each condition on tuning workloads, so this rule is told how
+fast the workload changes. The learners are not. The selected values are 16
+windows with splits at volatility 0.5, and 32, 2 and 0.25 windows without splits
+at volatilities 1, 2 and 4. For page views it is 8 windows with splits. Tuning matters: across all the conditions in this paper the chosen horizon ranges from a quarter of a window to 64 windows. At $h=0.25$ it moves almost no data and mostly
+changes which replica is the primary.
+
+\subsection{The agents}\label{sec:learned}
+
+\textbf{Deep Q-Network.} The first learner is a Deep Q-Network~\cite{mnih2015dqn}
+in the Stable-Baselines3 implementation~\cite{raffin2021sb3}, with two layers of
+256 units, three-step returns, and inapplicable actions
+masked~\cite{huang2022masking}. It reads the whole state as one vector and is
+trained for $10^6$ steps at volatility 4. We trained four agents.
+
+\begin{algorithm}[t]
+\caption{Training the look-ahead agent}\label{alg:lookahead}
+\begin{algorithmic}[1]
+\REQUIRE simulator, priced rule $\rho$, rounds $R$
+\STATE $D \leftarrow \emptyset$; \ $\pi \leftarrow$ best action by one-window saving $s$
+\FOR{round $1,\dots,R$}
+\STATE play episodes with $\pi$, $\rho$ and some random actions
+\FOR{a sample of the visited states $x$}
+\FOR{every applicable action $a$}
+\STATE take $a$, let $\rho$ play on; $J(x,a) \leftarrow$ cost of 24 windows
+\ENDFOR
+\STATE add $y(x,a) = J(x,\textsc{noop}) - J(x,a)$ to $D$
+\ENDFOR
+\STATE fit networks $f$ so that $3\,s(x,a) + f(x,a) \approx y(x,a)$ on $D$
+\STATE $\pi \leftarrow$ action with the highest predicted saving
+\ENDFOR
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{Look-ahead agent.} Good actions differ by a few hundredths of a cost unit per window,
+which is less than the error in the network's value estimates. In a simulator the difference can
+be measured instead. Algorithm~\ref{alg:lookahead} gives the procedure. For a given state we try
+every applicable action, let a priced version of follow traffic play the next windows, 24 in
+total, and record what each action saved against doing nothing. A network is fitted to those
+savings, the fitted policy visits new states, and their labels are added to the first ones. This
+is the AggreVaTe scheme~\cite{ross2014aggrevate} with the priced rule as the expert. The rule
+never changes during training.
+
+One small network scores each action from 121 features of that action: the
+demand on the shard and its neighbors, the placement, the distance to the target
+region, what the move would have saved in earlier windows, its movement charge,
+and how far demand has shifted. What it learns about one shard therefore applies to all.
+The network has two layers of 256 units and learns a correction to three times the saving in the
+first window, so before training it already behaves as a greedy rule. The loss gives more weight to
+the good actions of a state, because how bad a bad action is does not matter for the choice.
+Fifty workloads are held out of each fit to choose the epoch.
+The agent was trained on 32{,}000 states with the volatility drawn between 0.4
+and 5, which it is never told. In half of the training episodes the price $w$ is
+drawn between 0.1 and 1.5, and $w$ is one of the features. The agent averages six networks and copies or
+splits a shard only if the predicted saving exceeds a margin. The margin is $k$ times the share of demand
+that changed its cell or region over the last eight windows, with $k=0.7$ chosen on tuning
+workloads. It keeps the agent from buying a copy that demand will soon leave behind. A second version, the \emph{retrained} agent, adds 32{,}000
+states from 75 overlapping episodes of page views between March and August 2024 to the synthetic
+ones. Its margin ($k=0.35$) was set on later weeks of 2024 and on synthetic tuning workloads
+together, so one agent serves both. Future windows are read when labels are made, never when
+the agent acts.

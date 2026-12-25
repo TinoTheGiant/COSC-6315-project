@@ -1,0 +1,15 @@
+A geo-distributed database is only as fast as its placement: when demand moves between
+regions, data that stays put is read and written across oceans. The database must therefore keep
+deciding where to cut its data into shards and which region should hold each one.
+However, we found no learned policy that makes both decisions for a transactional
+database, and a gain over an uninformed rule may come from knowing what data movement costs and not
+from learning. We ask whether a learned policy that makes both decisions together can beat a
+simple rule that is given the same prices and tuned for each condition. We compare policies in a simulator
+and on a six-node CockroachDB cluster with injected latency between regions, using
+synthetic demand and demand replayed from Wikipedia page views. A Deep Q-Network loses to the rule. An agent trained by
+look-ahead in the simulator beats it by 3 to 9 percent on synthetic demand, but fails on page
+views until it is also trained on earlier weeks of them. It then beats the rule by 0.8 percent in the simulator over 75 test periods and by 3.6 percent on CockroachDB over 16, but
+the lead is lost when the mix of reads and transactions differs from training.
+Splitting shards pays when demand moves slowly and adds almost nothing when it moves fast.
+These findings suggest that a learned placement policy should be judged against a tuned
+rule, and trained on demand like that it will serve, before it is trusted with a database.

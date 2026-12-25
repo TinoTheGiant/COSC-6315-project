@@ -7,8 +7,7 @@ recorded page views it won by 0.8\% in the simulator and 3.6\% on CockroachDB, a
 it had been trained on demand of the same kind. With another mix of reads and
 transactions, the retuned rule was level with it or better.
 Fragmentation and allocation are worth deciding together when demand moves slowly
-enough for a split to pay back. The larger lesson concerns the comparison. In all
-but one of the conditions tested in the simulator, most of the gain over following
+enough for a split to pay back. The larger lesson concerns the comparison. In most of the conditions tested in the simulator, most of the gain over following
 traffic comes from pricing the movement of data, and a rule can do that. A learned policy should be compared with such a rule first.
 
 Three steps follow. The first is a deployment across real regions with a recorded

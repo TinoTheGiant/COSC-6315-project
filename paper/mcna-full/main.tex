@@ -1,0 +1,67 @@
+% Reinforcement Learning for Dynamic Data Fragmentation and Allocation.
+% MCNA 2027 submission, full paper: at most 8 pages, IEEE conference template
+% unaltered, no page numbers, headers or footers.
+%
+% Build from paper/:  pdflatex mcna-full/main && bibtex main && pdflatex mcna-full/main (twice)
+% Numbers: results/recorded/ (adaptive-test, repeat-trainings-test, no-split-test,
+% cluster-wide, cluster-default, cluster-eval, lion-random-test, wikipedia-*).
+
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\graphicspath{{figures/mcna/}}
+
+\begin{document}
+
+\title{Reinforcement Learning for Dynamic Data\\Fragmentation and Allocation}
+
+\author{\IEEEauthorblockN{Tinotenda Kaseke}
+\IEEEauthorblockA{\textit{Department of Computer Science} \\
+\textit{University of Texas Permian Basin}\\
+Odessa, Texas, USA \\
+kaseke\_t87479@utpb.edu}
+\and
+\IEEEauthorblockN{Quan Yuan}
+\IEEEauthorblockA{\textit{Department of Computer Science} \\
+\textit{University of Texas Permian Basin}\\
+Odessa, Texas, USA \\
+yuan\_q@utpb.edu}}
+
+\maketitle
+
+\begin{abstract}
+\input{mcna-full/sections/abstract}
+\end{abstract}
+
+\begin{IEEEkeywords}
+distributed databases, data placement, fragmentation, replica allocation,
+reinforcement learning, geo-distribution
+\end{IEEEkeywords}
+
+\input{mcna-full/sections/1-introduction}
+\input{mcna-full/sections/2-related}
+\input{mcna-full/sections/3-method}
+\input{mcna-full/sections/4-evaluation}
+\input{mcna-full/sections/5-conclusion}
+
+\section*{Acknowledgment}
+
+The authors used Claude (Anthropic), an AI assistant, to write, revise, and extend the
+simulator, agent, and cluster-harness code, assist in running experiments, search for
+related work, and draft and edit the abstract, Sections I to V, Figs.~1 to~3, Algorithm~1, and Tables I to V. In separate sessions, Claude also carried out adversarial reviews and
+copy-editing of the manuscript. The first author designed the study, reviewed all code and text, and verified every number and citation against the recorded experimental runs and primary sources. The authors take full responsibility for the paper.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
