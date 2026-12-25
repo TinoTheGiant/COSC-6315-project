@@ -24,16 +24,15 @@ Static hashing is not shown.}
 
 \subsection{Q1: is there room for a better policy?}
 
-Two checks came first. On the cluster we ran the same 200 transactions with the
+We made two checks first. On the cluster we ran the same 200 transactions with the
 leaseholders of the keys gathered in the issuing region and again with them spread
 over all regions. The median latency was 294\,ms in the first case and 1059\,ms in the
 second. Placement therefore changes latency on a real database by far more than the
 noise. In the simulator we compared follow traffic with an oracle that searches every
 assignment of primaries for the six initial shards in each window, moves data for
 free, and sees the demand in advance. The gap grows from 16.9\,ms at volatility 0.5 to
-20.4, 43.9 and 75.4\,ms at volatilities 1, 2 and 4 (eight workloads each). No real
-policy can close it, because a real policy pays for its moves and makes one at a time.
-It does show that the room for a better policy is largest when demand moves fast.
+20.4, 43.9 and 75.4\,ms at volatilities 1, 2 and 4 (eight workloads each). No real policy can close this gap, because a real policy pays for its moves and makes one at a
+time. However, it shows that the room for a better policy is largest when demand moves fast.
 
 \subsection{Q2: can a learned policy beat a tuned rule?}
 
@@ -57,14 +56,13 @@ Static hash            & 2.019 & 2.021 & 2.031 & 2.031 \\
 \end{tabular}
 \end{table}
 
-\textbf{The Deep Q-Network does not earn its place.} Table~\ref{tab:sim} gives
+\textbf{The Deep Q-Network loses to both rules.} Table~\ref{tab:sim} gives
 the result. At volatility 4, where it was trained, the Deep Q-Network is 15\%
 faster than static hashing and moves 198\,GB against 895\,GB for follow traffic.
-Even so its cost is above that of follow traffic, and far above that of the
-cost-aware rule, which moves almost nothing. On this problem it learned nothing
-the rule lacks.
+However, its cost is above that of follow traffic, and far above that of the cost-aware rule,
+which moves almost no data. It does not beat either rule at any volatility.
 
-\textbf{The look-ahead agent does.} It has the lowest cost at every volatility.
+\textbf{The look-ahead agent beats both rules.} It has the lowest cost at every volatility.
 Against the rule tuned for that volatility the difference is 0.040, 0.114, 0.066
 and 0.048 (intervals [0.026, 0.057], [0.096, 0.133], [0.052, 0.079] and [0.032,
 0.065]), or between 3 and 9\%. The gain is modest, but the rule has to be told
@@ -77,8 +75,7 @@ agent costs 0.068 more at volatility 0.5 ([0.048, 0.089]), 0.061 more at 1
 ([0.044, 0.079]) and 0.028 more at 2 ([0.013, 0.045]), but only 0.004 more at 4.
 It ends an episode with 15.2 shards on average at volatility 0.5 and with 6.2 of
 the initial six at volatility 4. A split costs a window and pays back only whilst
-the two halves have different centers of demand. The Deep Q-Network draws no such
-line: four agents trained without the \textsc{split} action cost 0.179 less at
+the two halves have different centers of demand. The Deep Q-Network does not make this distinction. Four agents trained without the \textsc{split} action cost 0.179 less at
 volatility 4 than the four trained with it ([0.157, 0.199]).
 
 \textbf{Assumptions.} At volatility 4 the look-ahead agent stays ahead of the
@@ -118,8 +115,7 @@ Static hash          & 223.8 & 0 & 2.281 & 2.282 \\
 
 A real database may refuse a move. CockroachDB v25.3 ties a lease to its shard's
 Raft leader, and under our injected latency it refused many lease moves at
-volatility 4. A policy that sees no change asks again. We therefore ran two
-settings. In the first the database keeps its defaults and a check outside the
+volatility 4. A policy that sees no change repeats its request, so we ran two settings. In the first the database keeps its defaults and a check outside the
 policy leaves a refused shard alone for eight windows. The check applies to every
 policy that moves data. In the second, leader fortification is switched off, after
 which nothing was refused.
@@ -128,10 +124,10 @@ Table~\ref{tab:cluster} and Fig.~\ref{fig:seeds} give the result. At volatility 
 the look-ahead agent is ahead in both settings. By default its cost is 0.150 below
 follow traffic, the better of the two rules there ([0.050, 0.235]), and lower on
 seven of the eight workloads. With fortification off it is 0.171 below ([0.107,
-0.236]) and lower on all eight. Splitting pays here too: with splits blocked the
-agent costs 0.126 more ([0.079, 0.169]).
+0.236]) and lower on all eight. Splitting pays here as well, and the agent costs 0.126 more with splits blocked ([0.079,
+0.169]).
 
-At volatility 4 the picture depends on the setting. With fortification off the
+At volatility 4 the result depends on the setting. With fortification off the
 agent is 0.077 below the cost-aware rule ([0.048, 0.108]) and lower on all eight
 workloads. By default it is lower on seven of the eight and by a similar amount,
 but the interval includes zero ([$-0.010$, 0.185]). Without the check the database
@@ -173,19 +169,18 @@ The test periods are 32 episodes of 200 hours between October 2024 and December
 gives the result.
 
 \textbf{Synthetic training alone does not transfer.} The agent trained only on
-synthetic demand costs more than follow traffic (0.044, [0.026, 0.061]), and
-blocking its splits makes it better, not worse. It reverses its own lease moves 55
+synthetic demand costs more than follow traffic (0.044, [0.026, 0.061]), and it does better with its splits blocked. It reverses its own lease moves 55
 times per episode, against 12 for the tuned rule. Its lead on the synthetic
 workloads therefore says little about a workload of a different shape.
 
-\textbf{Training on earlier weeks repairs it.} The retrained agent has the lowest
+\textbf{Training on earlier weeks corrects this.} The retrained agent has the lowest
 cost. It is 0.017 below the tuned rule ([0.008, 0.026]) and lower on 24 of the 32
-periods. The gain is statistically clear but is only 1.4\%. Against follow traffic
+periods. The gain is statistically clear but small, at 1.4\%. Against follow traffic
 it is 0.141 lower ([0.123, 0.161]) on all 32 periods. Splitting pays for both: it
 is worth 0.053 to the agent ([0.038, 0.069]) and 0.072 to the rule ([0.052,
 0.092]).
 
-\textbf{One agent for both workloads has a price.} On 32 further synthetic workloads
+\textbf{One agent for both workloads gives up some of the lead.} On 32 further synthetic workloads
 the retrained agent still beats the tuned rule at volatilities 0.5 and 1, by 0.043
 ([0.031, 0.056]) and 0.081 ([0.065, 0.097]). At 2 and 4 it is level with the rule
 ($-0.005$ and $+0.003$, both intervals including zero) and costs 0.051 more than
@@ -199,8 +194,7 @@ traffic it costs 0.247 less ([0.176, 0.312]) and is lower on all eight. Its lead
 the rule is wider than in the simulator, where it is 0.034 on the same eight. With splits blocked it costs 0.135
 more ([0.069, 0.196]). The agent trained on synthetic demand alone is again worse than
 the rule, on all eight. CockroachDB refused only two of the retrained agent's 200
-actions on average, so the refusals seen at volatility 4 are not a general obstacle. The
-agent is ahead on both terms that matter: its mean latency is 121\,ms against 126\,ms for the rule,
+actions on average, so the refusals seen at volatility 4 are not a general obstacle. The agent is ahead on both latency and data moved. Its mean latency is 121\,ms against 126\,ms for the rule,
 its 95th percentile 477\,ms against 488\,ms, and it moves 54\,GB against 78\,GB.
 
 \textbf{A repeat on new data.} We ran the retrained agent and the tuned rule again on
@@ -209,8 +203,7 @@ its 95th percentile 477\,ms against 488\,ms, and it moves 54\,GB against 78\,GB.
 weeks, the two are level ([$-0.008$, 0.008]). Over all 75 periods the lead is 0.010 ([0.005, 0.015]), or 0.8\%. On CockroachDB the first result repeats: over
 eight of the new periods the agent costs 1.335 and the rule 1.384, a difference of 0.049
 ([0.030, 0.067]), and the agent is lower on all eight. We also ran both on eight new
-synthetic workloads at volatility 4 with default lease settings. The simulator has them
-level there. On the cluster the agent costs 1.623 and the rule 1.793, a difference of
+synthetic workloads at volatility 4 with default lease settings. In the simulator the two are level at this volatility. On the cluster the agent costs 1.623 and the rule 1.793, a difference of
 0.170 ([0.097, 0.262]), again lower on all eight. Part of this gap may come from refused
 moves, of which the rule had 17 per episode and the agent 3.
 
@@ -233,8 +226,7 @@ comparisons.
 \textbf{The price of movement.} At $w=0.1$, a third of the usual price, the agent beats the rule at every
 volatility and on page views, by 0.029 to 0.090. At $w=0.6$ and $w=1.0$ it still wins at volatilities 0.5 and 1. It is
 level with the rule on page views, and at volatility 2 it loses by 0.061 ([0.039, 0.083]) and 0.067
-([0.040, 0.094]). The agent does use the price it is given. Told the true value and not 0.30, it
-costs 0.172 less at volatility 4 and $w=1.0$ ([0.141, 0.204]). On page views at the two higher prices
+([0.040, 0.094]). The agent does use the price it is given. When it is told the true value instead of 0.30, it costs 0.172 less at volatility 4 and $w=1.0$ ([0.141, 0.204]). On page views at the two higher prices
 being told makes it slightly worse, by 0.011 and 0.017.
 
 \begin{table}[t]
@@ -256,11 +248,11 @@ Static hash            & 1.020 & 2.001 & 2.492 & 3.032 \\
 
 \textbf{The mix of operations.} All results so far have 80\% reads and 20\% transactions. Table~\ref{tab:mix} gives four
 other mixes, for which the agent was not retrained. It stays below follow traffic in all four, by
-0.121 to 0.256, and no interval includes zero. It does not keep its lead over the rule. With almost only reads, the mix closest to Wikipedia
+0.121 to 0.256, and no interval includes zero. However, it loses its lead over the rule. With almost only reads, the mix closest to Wikipedia
 itself, it costs 0.029 more ([0.022, 0.035]), and with half of the operations writes 0.015 more
 ([0.008, 0.022]). With 50\% transactions the two cannot be separated. The rule prices each
-move with a cost model that knows the mix, whereas the agent met only one mix in training. This is the
-same weakness as with page views before retraining: the agent is good at what it has seen.
+move with a cost model that knows the mix, whereas the agent met only one mix in training. The agent had the same weakness on page views before retraining. It does well on conditions
+like those in its training.
 
 \textbf{Repeated training.} We trained the retrained agent twice more from scratch, on new states. On page views in the simulator the three trainings differ by at most 0.004.
 On synthetic demand all three beat the rule at volatilities 0.5 and 1, by 0.041 to 0.103. At 2 and 4 each is ahead of
@@ -291,7 +283,7 @@ becomes slower and the order does not change. The agent costs 0.058 less than th
 lower loss ([0.044, 0.071]) and 0.061 less at the higher ([0.040, 0.085]), and is lower on all
 sixteen episodes.
 
-\textbf{Lease moves.} The objective does not charge them, and the agent usually makes more of them than the
+\textbf{Lease moves.} The objective does not charge for them, and the agent usually makes more of them than the
 rule. We replayed 45 recorded cluster episodes in the simulator with the same actions and compared
 the latency it could not explain in windows with and without a lease move. A lease move adds
 4.4\,ms to the mean latency of its window on page views ([2.4, 6.3]) and nothing measurable on synthetic demand
@@ -304,30 +296,29 @@ new states in each round, concentrated on volatility 2 and high prices, where th
 loses. A hill climb over their networks and settings tried 17 changes on tuning workloads and kept one. We had decided beforehand to
 adopt the result only if it cost 1\% less on both workloads. Tested once, on 32 new synthetic workloads
 at each volatility and 12 new page-view periods, it costs 0.3\% and 0.2\% less, and both intervals include
-zero. The retrained agent therefore stays. The extra rounds did help at $w=1.0$, where they save 1.3\% on synthetic
+zero. We therefore kept the retrained agent. The extra rounds did help at $w=1.0$, where they save 1.3\% on synthetic
 demand ([0.6\%, 2.1\%]) and close the gap to the rule at volatility 2.
 
 \subsection{When is the agent worth its training?}
 
-The results suggest a simple order of decisions. Pricing the movement of data comes first. A
-rule that does so takes most of the gain over follow traffic in most of the conditions we tested, needs no training, and can be read
+The results suggest that an operator should price the movement of data before training an
+agent. A rule that does so takes most of the gain over follow traffic in most of the conditions we tested, needs no training, and can be read
 and corrected by an operator. Its weakness is its horizon, which has to be tuned again whenever the
 speed of the workload, the price or the mix changes, on a simulator or a trace of that workload.
 
 The agent is worth its training when the speed of change is unknown or varies, because one agent covers
-the range that the rule needs several settings for. Its weakness is the reverse. It has to be trained on demand and
+the range that the rule needs several settings for. However, it has to be trained on demand and
 on a mix like those it will serve, and outside them it can fall behind the rule. Splitting is worth
 allowing for both policies when demand moves slowly.
 
 Running the agent is cheap. A decision takes less than 10\,ms on one processor core, against windows of an hour on
 page views. The expense is in training, because each of the 64{,}000 states is labeled by playing every applicable action
-forward for 24 windows. This is only affordable in a simulator, which is why the simulator has to charge for what the
-database charges for. Where it did not, with refused moves, the agent needed a check from outside.
+forward for 24 windows. This is only affordable in a simulator, so the simulator has to include the costs that the database imposes. It did not include refused
+moves, and the agent therefore needed a check from outside.
 
 \subsection{Limitations and threats to validity}
 
-All cluster nodes share one host, and the latency between regions is injected. The levels of jitter and loss are set by us and were not measured between real sites. The cluster runs show how the policies compare on a real
-database. They do not show the size of the gain across real regions. They cover only eight or sixteen workloads per condition.
+All cluster nodes share one host, and the latency between regions is injected. The levels of jitter and loss are set by us and were not measured between real sites. The cluster runs show how the policies compare on a real database, but not the size of the gain across real regions. They cover only eight or sixteen workloads per condition.
 
 The page views are recorded, but the hourly rhythm is an average applied to every
 country, and the writes and transactions follow the synthetic rules. A trace of a transactional service would be a stronger test. We found no public trace that has transactions, writes and client locations together.
