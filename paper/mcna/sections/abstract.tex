@@ -1,9 +1,8 @@
 The latency of a geo-distributed database depends on data placement. When demand moves and the
 data does not, reads and writes cross oceans, so the database must keep deciding where to cut
-its data into shards and which region should hold each. However, the learned systems we found
-that make both decisions do not model the distance between regions, and a gain over an
+its data into shards and which region should hold each. However, the learned systems we found that make both decisions have no explicit distance term, and a gain over an
 uninformed rule may come from knowing movement costs rather than from learning. We ask whether
-a policy that learns both decisions with that distance in its cost can beat a simple rule
+a policy that learns both decisions with the distance between regions in its cost can beat a simple rule
 given the same prices and tuned for each condition. We test both in a simulator and on a
 six-node CockroachDB cluster with injected latency, on synthetic demand and replayed Wikipedia
 page views. A Deep Q-Network loses to the rule. An agent trained by look-ahead on synthetic

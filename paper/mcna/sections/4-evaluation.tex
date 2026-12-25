@@ -20,7 +20,7 @@ free, and sees the demand in advance. The gap grows from 16.9\,ms at volatility 
 \subsection{Q2: can a learned policy beat a tuned rule?}
 
 \begin{table}[t]
-\caption{Objective cost in the simulator on 32 unseen synthetic workloads. DQN: mean of four agents.}
+\caption{Objective cost in the simulator on 32 unseen synthetic workloads. DQN: mean of four agents. At volatility 0.5 a rule with a horizon of 64 windows, tried later, costs 1.175.}
 \label{tab:sim}
 \centering
 \setlength{\tabcolsep}{5pt}
@@ -154,7 +154,7 @@ more ([0.069, 0.196]). CockroachDB refused only two of the agent's 200 actions o
 31 periods that lie between the first ones. In the simulator the agent leads by only
 0.006 there and the interval includes zero ([$-0.002$, 0.014]). On 12 periods from late 2023, before the training weeks, the two are level. Over all 75 periods the lead is 0.010 ([0.005, 0.015]), or 0.8\%, but over the 43 later ones alone it is not certain (0.005, [$-0.002$, 0.011]). On CockroachDB the first result repeats: over
 eight of the new periods the agent costs 1.335 and the rule 1.384, a difference of 0.049 ([0.025, 0.073]), and the agent is lower on all eight. Over the 16 periods run on both, the lead is 3.6\% on CockroachDB and 2.0\% in the simulator, so these periods happen to suit the agent. We also ran both on eight new
-synthetic workloads at volatility 4 with default lease settings. In the simulator the two are level there. On the cluster the agent costs 1.623 and the rule 1.793, a difference of 0.170 ([0.063, 0.278]), again lower on all eight. Most of this comes from refused moves (17 per episode for the rule, 3 for the agent). With fortification off the difference falls to 0.060 ([0.020, 0.100]), lower on seven.
+synthetic workloads at volatility 4 with default lease settings.  On the cluster the agent costs 1.623 and the rule 1.793, a difference of 0.170 ([0.063, 0.278]), again lower on all eight. Refused moves (17 per episode for the rule, 3 for the agent) may explain part of this. With fortification off the lead is 0.060 ([0.020, 0.100]).
 
 \subsection{Q5: how far does the result carry?}\label{sec:robust}
 
@@ -181,7 +181,7 @@ with a rule tuned again for each price. When movement is dear the agent still wi
 \textbf{Repeated training.} Two further trainings of the retrained agent from scratch
 stay within 0.004 of the first on page views in the simulator. On eight page-view
 periods on CockroachDB they cost 0.038 and 0.041 less than the rule, and a new run of the
-first agent 0.035 less. At volatility 4 all three cost 0.124 to 0.139 less. All
+first agent 0.035 less. At volatility 4, where refused moves may add to the lead, all three cost 0.124 to 0.139 less. All
 six intervals exclude zero.
 
 \textbf{An unstable network.} We added 10\% jitter and packet loss of 0.1\% or 1\% to
@@ -195,14 +195,14 @@ rule. With 99\% reads and 5\% transactions it costs 0.029 more ([0.022, 0.035]),
 with 50\% reads and 20\% transactions 0.015 more ([0.008, 0.022]). With 50\% transactions the two are level. The rule prices each move with a cost
 model that knows the mix, whereas the agent met only one mix in training.
 
-\textbf{A rule that sets its own horizon.} We also gave the rule a horizon that follows the shift in demand over eight windows, the best of 30 such settings on the tuning workloads. On workloads used before, the retrained agent costs 0.054, 0.169 and 0.039 less at volatilities 0.5, 1 and 2 and 0.016 less on page views. At volatility 4 the two are level.
+\textbf{A rule that sets its own horizon.} We also gave the rule a horizon that follows the shift in demand over eight windows, the best of 20 such settings on the tuning workloads. On workloads used before, the retrained agent costs 0.054, 0.169 and 0.039 less at volatilities 0.5, 1 and 2 and 0.016 less on page views. At volatility 4 the two are level.
 
-\textbf{What the network adds.} With its network output set to zero, the retrained agent costs 0.293 and 0.210 more at volatilities 0.5 and 1 and 0.326 more on page views. At 2 and 4 the intervals include zero, so there we cannot show that its learning helps.
+\textbf{What the network adds.} With its network zeroed, the retrained agent costs 0.293 and 0.210 more at volatilities 0.5 and 1 and 0.326 more on page views. At 2 and 4 the intervals include zero, so there we cannot show that its learning helps.
 
 \subsection{Limitations and threats to validity}
 
 All cluster nodes share one host, and the latency between regions is injected. The cluster runs show how the policies compare on a real database, not the size of the gain across real regions, and cover only eight or sixteen workloads per condition.
 
-The hourly rhythm of the page views is an average, and their writes and transactions follow the synthetic rules. 
+The page views have an average hourly rhythm and synthetic writes and transactions. 
 
 The cost-aware rule was tuned in the simulator, and a rule tuned on the database might do better. The simulator never refuses a move. Copies are priced, but the tables are too small to show their effect on latency, and policies are given exact demand, which a deployment would have to estimate.

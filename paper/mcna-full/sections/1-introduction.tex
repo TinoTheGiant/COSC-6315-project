@@ -14,12 +14,12 @@ ocean, and a transaction that touches shards in several regions pays it more
 than once.
 
 One response is to move the data when the traffic moves. A simple rule finds
-the worst placed shard and moves it towards its readers. How much room this rule
+the worst placed shard and moves it toward its readers. How much room this rule
 leaves depends on how fast demand drifts. In our simulator it runs 17\,ms above the
 lowest latency any placement of the same shards could reach when demand drifts
 slowly, and 75\,ms above it, or 47\% of its own latency, when demand drifts fast. It
 always reacts one window late. We ask whether a
-learned policy does better, and whether it helps to let that policy change the fragments themselves as well as their placement. Earlier learned systems make both decisions~\cite{abebe2020morphosys,mehta2023rlshard}, but without a term for the distance between regions. A learned policy should beat the rule that follows traffic. It should also beat a rule that is
+learned policy does better, and whether it helps to let that policy change the fragments themselves as well as their placement. Earlier learned systems make both decisions~\cite{abebe2020morphosys,mehta2023rlshard}, but without an explicit term for the distance between regions. A learned policy should beat the rule that follows traffic. It should also beat a rule that is
 told the same prices as the learner, because otherwise the gain may come from knowing the price
 of moving data rather than from learning.
 
