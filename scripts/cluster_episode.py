@@ -43,6 +43,9 @@ RESULTS = Path(__file__).resolve().parent.parent / "results"
 LOOKAHEAD_WEIGHTS = {"lookahead": RESULTS / "recorded" / "lookahead-v4.npz",
                      "adaptive": RESULTS / "recorded" / "lookahead-adaptive.npz",
                      "both": RESULTS / "recorded" / "lookahead-both.npz",
+                     # The same training repeated twice with other data.
+                     "repeat2": RESULTS / "recorded" / "lookahead-both-r2.npz",
+                     "repeat3": RESULTS / "recorded" / "lookahead-both-r3.npz",
                      "combined": RESULTS / "recorded" / "lookahead-combined.npz"}
 #: The cost-aware rule at the horizon chosen on validation seeds for volatility
 #: 4, for volatility 1 and for the recorded page views (docs/results-log.md).
