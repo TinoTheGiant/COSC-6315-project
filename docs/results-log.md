@@ -1708,3 +1708,36 @@ Four of the 16 jobs lost one or more episodes at setup, before anything was meas
 (a placement that did not take, or stores numbered against the harness's assumption). Only
 the missing episodes were run again, one of them twice for the same reason, so in three
 periods the policies did not share a runner.
+
+## The movement-weight test: a lead at low weights, a tie on page views at high ones (25 December 2026)
+
+`results/recorded/weight-test.csv`, simulator, seeds 9100 to 9131 and the 31 periods of
+`wikipedia-hours-test2.npz`, run once. Cost of the page-view agent and the synthetic agent
+minus the rule tuned for that weight and condition:
+
+| Weight | Condition | page-view agent - rule | synthetic agent - rule | page-view agent told the weight - told 0.30 |
+|---|---|---|---|---|
+| 0.1 | 0.5 | -0.037 [-0.050, -0.024] | -0.038 [-0.050, -0.024] | -0.009 [-0.014, -0.003] |
+| 0.1 | 1 | -0.082 [-0.105, -0.061] | -0.090 [-0.113, -0.070] | -0.001 [-0.008, 0.006] |
+| 0.1 | 2 | -0.090 [-0.107, -0.075] | -0.115 [-0.130, -0.099] | -0.036 [-0.049, -0.024] |
+| 0.1 | 4 | -0.060 [-0.073, -0.047] | -0.072 [-0.086, -0.057] | -0.021 [-0.034, -0.009] |
+| 0.1 | page views | -0.029 [-0.037, -0.022] | 0.152 [0.129, 0.174] | -0.019 [-0.025, -0.013] |
+| 0.6 | 0.5 | -0.042 [-0.056, -0.028] | -0.046 [-0.059, -0.034] | 0.003 [-0.002, 0.008] |
+| 0.6 | 1 | -0.083 [-0.103, -0.064] | -0.104 [-0.120, -0.088] | 0.004 [-0.005, 0.013] |
+| 0.6 | 2 | **0.061 [0.039, 0.082]** | -0.012 [-0.031, 0.008] | -0.035 [-0.050, -0.019] |
+| 0.6 | 4 | -0.003 [-0.022, 0.018] | -0.045 [-0.059, -0.031] | -0.062 [-0.079, -0.045] |
+| 0.6 | page views | 0.002 [-0.004, 0.009] | 0.174 [0.156, 0.193] | 0.011 [0.004, 0.016] |
+| 1.0 | 0.5 | -0.050 [-0.064, -0.035] | -0.054 [-0.066, -0.041] | 0.001 [-0.008, 0.010] |
+| 1.0 | 1 | -0.028 [-0.047, -0.009] | -0.052 [-0.068, -0.036] | -0.017 [-0.028, -0.003] |
+| 1.0 | 2 | **0.067 [0.040, 0.094]** | 0.013 [-0.010, 0.035] | -0.167 [-0.195, -0.141] |
+| 1.0 | 4 | -0.032 [-0.049, -0.016] | -0.041 [-0.052, -0.031] | -0.172 [-0.204, -0.141] |
+| 1.0 | page views | 0.004 [-0.006, 0.014] | 0.176 [0.159, 0.193] | 0.017 [0.009, 0.024] |
+
+- The page-view agent beats the rule in all five conditions at weight 0.1. At 0.6 and 1.0
+  it is level with it on page views and clearly worse at volatility 2.
+- The synthetic agent is never worse than the rule on synthetic demand, and level at volatility
+  2 for the two higher weights.
+- The agents use the weight: told the true one they cost up to 0.172 less, mostly when
+  demand drifts fast and moves are dear. On page views at the higher weights the
+  page-view agent does slightly worse told the truth than told 0.30.
+- The rule is retuned for every cell of this table; the agent is one set of networks.
