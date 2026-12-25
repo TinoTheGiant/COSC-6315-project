@@ -3,13 +3,13 @@
 We asked whether a learned policy can place and split the shards of a
 geo-distributed database better than a rule. A Deep Q-Network could not. An agent
 trained by look-ahead could, by 3 to 9\% on synthetic demand in the simulator. On
-recorded page views it won by 1.0\% in the simulator and 3.6\% on CockroachDB, and only once
-it had been trained on demand of the same kind.
+recorded page views it won by 0.8\% in the simulator and 3.6\% on CockroachDB, and only once
+it had been trained on demand of the same kind. With another mix of reads and
+transactions, the retuned rule was level with it or better.
 Fragmentation and allocation are worth deciding together when demand moves slowly
 enough for a split to pay back. The larger lesson concerns the comparison. In all
 but one of the conditions tested in the simulator, most of the gain over following
-traffic comes from pricing the movement of data, and a rule can do that. A learned policy should be compared with such a rule before the learning
-is given the credit.
+traffic comes from pricing the movement of data, and a rule can do that. A learned policy should be compared with such a rule first.
 
 Three steps follow. The first is a deployment across real regions with a recorded
 transactional workload. The second is to let the agent

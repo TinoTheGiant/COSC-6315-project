@@ -1788,12 +1788,41 @@ training states were never collected with the page-view agent itself driving.
 
 ## The repeat trainings on CockroachDB (25 December)
 
-Eight page-view periods and synthetic seeds 9000 to 9007 at volatility 4, default lease settings. One episode of the paper's agent (page views, period 2) is missing because its cluster did not start correctly, and is being rerun.
+Eight page-view periods and synthetic seeds 9000 to 9007 at volatility 4, default lease settings. One episode of the paper's agent (page views, period 2) was rerun because its cluster did not start correctly.
 
 | Agent | Page views, cost minus the tuned rule | Volatility 4, cost minus the tuned rule |
 |---|---|---|
-| Paper's agent | -0.042 [-0.060, -0.024], 7 of 7 | -0.139 [-0.225, -0.058], 7 of 8 |
+| Paper's agent | -0.035 [-0.055, -0.014], 7 of 8 | -0.139 [-0.225, -0.058], 7 of 8 |
 | Repeat 2 | -0.038 [-0.061, -0.014], 7 of 8 | -0.133 [-0.206, -0.068], 8 of 8 |
 | Repeat 3 | -0.041 [-0.055, -0.023], 7 of 8 | -0.124 [-0.198, -0.054], 7 of 8 |
 
 All three trainings beat the rule on both workloads, and no repeat differs clearly from the paper's agent. The result does not depend on one lucky training.
+
+## The transaction mix: the lead over the rule does not carry over (25 December)
+
+`results/recorded/transaction-mix.csv`, 31 page-view periods in the simulator, run once. The rule was tuned again for each mix; the agent was trained at 80% reads and 20% transactions and was not changed.
+
+| Reads / transactions | agent | tuned rule | follow | static | agent minus rule | agent minus follow |
+|---|---|---|---|---|---|---|
+| 0.99 / 0.05 | 0.754 | 0.725 (16 windows, splits) | 0.875 | 1.020 | +0.029 [+0.022, +0.035], 2 of 31 | -0.121 [-0.134, -0.110], 31 of 31 |
+| 0.5 / 0.2 | 1.394 | 1.380 (8, splits) | 1.593 | 2.001 | +0.015 [+0.008, +0.022], 9 of 31 | -0.199 [-0.222, -0.176], 31 of 31 |
+| 0.8 / 0.5 | 1.790 | 1.805 (4, splits) | 1.949 | 2.492 | -0.015 [-0.042, +0.009], 18 of 31 | -0.158 [-0.193, -0.126], 30 of 31 |
+| 0.5 / 0.5 | 2.105 | 2.091 (4, splits) | 2.361 | 3.032 | +0.014 [-0.014, +0.044], 11 of 31 | -0.256 [-0.290, -0.224], 31 of 31 |
+
+The agent beats following traffic in every mix. It loses to the tuned rule in two mixes and is level in two. The rule scores moves with a cost model that knows the mix; the agent only sees the mix in the demand it is given and never saw another one in training. This matches the earlier finding that it must be trained on demand like that it will serve. It is a limit on the claim and goes in the paper as such.
+
+## The last training round: tested once, and the paper's agent stays (25 December)
+
+Two trainings of four rounds (81 with the tuned teacher, 82 with the earlier one). The hill climb tried 17 changes and kept one: networks of training 82 voting with the paper's agent (climb cost -0.0043, check -0.0127). Winner: `results/recorded/lookahead-both-last.npz`. Test, `results/recorded/last-round-test.csv`:
+
+| Winner minus the paper's agent | weight 0.3 | weight 1.0 |
+|---|---|---|
+| Synthetic, seeds 9300 to 9331, mean of four volatilities | -0.0041 [-0.0104, 0.0023], 0.3% | -0.0178 [-0.0281, -0.0079], 1.3% |
+| of which volatility 2 | -0.021 [-0.033, -0.009] | -0.039 [-0.059, -0.018] |
+| Page views, 12 periods of late 2023 | -0.002 [-0.006, 0.004], 0.2% | -0.006 [-0.009, -0.003] |
+
+The rule asked for 1% on both workloads at weight 0.3, so the paper's agent stays and no CockroachDB runs follow. The round did repair part of the weak spot: at volatility 2 and weight 1.0 the winner is level with the tuned rule (+0.010 [-0.013, 0.033]) where the paper's agent loses (+0.049 [0.019, 0.078]).
+
+On the 12 new page-view periods the paper's agent is level with the tuned rule (-0.000 [-0.008, 0.008], 6 of 12). Pooled over all 75 test periods the lead is 0.0098 [0.0045, 0.0151], 0.8%, 50 of 75. The paper now quotes this instead of 1.0% over 63.
+
+At weight 1.0 and volatility 1 the paper's agent led the rule by only -0.012 [-0.032, 0.008] on these seeds, against -0.028 (interval below zero) in the weight test.

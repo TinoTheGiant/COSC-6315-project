@@ -14,12 +14,7 @@ another sleeps. A request that crosses an ocean pays the round trip of that
 ocean, and a transaction that touches shards in several regions pays it more
 than once.
 
-One response is to move the data when the traffic moves. A simple rule finds
-the worst placed shard and moves it towards its readers. How much room this rule
-leaves depends on how fast demand drifts. In our simulator it runs 17\,ms above the
-lowest latency any placement of the same shards could reach when demand drifts
-slowly, and 75\,ms above it, or 47\% of its own latency, when demand drifts fast. It
-always reacts one window late. We ask whether a
+One response is to move the data when the traffic moves. A simple rule finds the worst placed shard and moves it towards its readers. It always reacts late, and in our simulator it runs 17\,ms above the lowest latency any placement of the same shards could reach when demand drifts slowly and 75\,ms above it when demand drifts fast. We ask whether a
 learned policy does better, and whether it helps to let that policy change the
 fragments themselves as well as their placement. A learned policy must clear
 two bars here, and the second is easy to miss. It should beat the rule that
@@ -44,6 +39,4 @@ as well, it beats the tuned rule by a small margin, in the simulator and on
 CockroachDB.
 \end{itemize}
 
-Section~II reviews related work, Section~\ref{sec:method} gives the system model and
-methodology, Section~\ref{sec:evaluation} the implementation and evaluation, and
-Section~\ref{sec:conclusion} the conclusion.
+Section~II reviews related work, Section~\ref{sec:method} gives the method, Section~\ref{sec:evaluation} the evaluation, and Section~\ref{sec:conclusion} the conclusion.

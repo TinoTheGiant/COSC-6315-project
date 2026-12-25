@@ -8,8 +8,8 @@ simple rule that is given the same prices and tuned for each condition. We compa
 and on a six-node CockroachDB cluster with injected latency between regions, using
 synthetic demand and demand replayed from Wikipedia page views. A Deep Q-Network loses to the rule. An agent trained by
 look-ahead in the simulator beats it by 3 to 9 percent on synthetic demand, but fails on page
-views until it is also trained on earlier weeks of them. It then beats the rule by 1 percent in
-the simulator over 63 test periods and by 3.6 percent on CockroachDB over 16.
+views until it is also trained on earlier weeks of them. It then beats the rule by 0.8 percent in the simulator over 75 test periods and by 3.6 percent on CockroachDB over 16, but
+the lead is lost when the mix of reads and transactions differs from training.
 Splitting shards pays when demand moves slowly and adds almost nothing when it moves fast.
 These findings suggest that a learned placement policy should be judged against a tuned
 rule, and trained on demand like that it will serve, before it is trusted with a database.
