@@ -51,7 +51,7 @@ LOOKAHEAD_WEIGHTS = {"lookahead": RESULTS / "recorded" / "lookahead-v4.npz",
 #: 4, for volatility 1 and for the recorded page views (docs/results-log.md).
 AWARE_HORIZON = {"aware": 0.25, "aware32": 32, "aware8s": 8}   # s: may split
 #: The rule that scores moves on the next hours as they were a day earlier: (horizon, hours).
-DAILY = {"daily": (8, 4)}
+DAILY = {"daily": (16, 4)}
 #: The four published DQN learner seeds, so one job can run them all.
 PUBLISHED_AGENTS = {f"dqn{i}": f"archive/{run}/*/best_model.zip" for i, run in
                     enumerate((43674067630, 44223156822, 44223258603, 44223466130), 1)}

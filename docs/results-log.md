@@ -1898,3 +1898,7 @@ as episodes 0, 4, ..., 28 of the full ones, so the two ran different transaction
 **What the paper will say.** New rule below the agent: the abstract says so. Interval across
 zero: "does as well as". Agent below: the claim stands. The same on CockroachDB; if the new rule
 wins or ties there, the 3.6% leaves the abstract. Failed jobs are rerun, never dropped.
+
+**Tuning (step 1), chosen before any test run.** Mean cost over the 16 tuning periods and two
+draws: `daily16sx4` 1.2053 is the best of 42 settings of the new rule (next 1.2079), `aware8s` 1.2387 the
+best of 7 of the last-window rule, as in the paper. The cluster's `daily` policy is `daily16sx4`.
