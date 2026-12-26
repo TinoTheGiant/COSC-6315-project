@@ -1,10 +1,17 @@
 \section{Conclusion and Future Work}\label{sec:conclusion}
 
 We asked whether a learned policy can place and split the shards of a
-geo-distributed database better than a rule. A Deep Q-Network did not beat the rule. An agent trained by look-ahead did, by 3 to 9\% on synthetic demand in the simulator. On recorded page views only a second agent, trained on demand of the same kind as well, beat the rule, by 0.8\% over 75 periods in the simulator and 3.6\% over 16 on CockroachDB. With another mix of reads and
-transactions, the retuned rule was level with it or better.
-Fragmentation and allocation are worth deciding together when demand moves slowly
-enough for a split to pay back. In most of the conditions tested in the simulator, a tuned rule with the same cost model obtains most of the agent's gain over following traffic. Pricing the movement of data explains that gain only when demand moves fast. A learned policy should be compared with such a rule first.
+geo-distributed database better than a rule. A Deep Q-Network did not beat the rule. An agent
+trained by look-ahead did, by 3 to 9\% on synthetic demand in the simulator, but only when neighboring keys had
+similar users. On page views a second agent, also trained on earlier page views, cost 0.3\% less than the
+rule in the simulator and 2.6\% less on CockroachDB. A rule that also uses the previous day cost
+2.0\% less than this agent in the simulator and about the same on CockroachDB. With another mix of reads and
+transactions, the retuned last-window rule cost less than the agent in three of four cases and the same in the fourth.
 
-The next step is a deployment across real regions with a recorded
-transactional workload. The agent could then learn from the database itself, so that it meets refused moves in training. With expert iteration~\cite{anthony2017thinking}, the learned policy would take the rule's place in the look-ahead. 
+Splitting pays when demand moves slowly and neighboring keys have similar users, but a well-chosen fixed number of
+shards obtains more than half of that gain. Before a gain is attributed to learning, a learned policy should be compared with a tuned rule that has the same
+cost model and can use any regular period in demand.
+
+The next step is a deployment across real regions with a recorded transactional workload. The agent should also
+see the previous day among its features and meet other mixes of operations and refused moves in training. With expert
+iteration~\cite{anthony2017thinking} the learned policy would take the rule's place in the look-ahead.

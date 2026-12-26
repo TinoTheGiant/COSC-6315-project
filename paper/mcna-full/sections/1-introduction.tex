@@ -3,7 +3,7 @@
 A distributed database splits its data into pieces, called shards or fragments,
 and spreads them across machines in different places. Two decisions matter:
 where the boundaries between shards fall, and which machines hold each one.
-Both are usually made once, when the database is designed, often by a hash of
+Both are usually made once, often by a hash of
 the key that never considers where requests come from.
 
 This works whilst the traffic stays where the designer expected it. It does not work for a service with users on several continents, on a database such as
@@ -19,26 +19,22 @@ leaves depends on how fast demand drifts. In our simulator it runs 17\,ms above 
 lowest latency any placement of the same shards could reach when demand drifts
 slowly, and 75\,ms above it, or 47\% of its own latency, when demand drifts fast. It
 always reacts one window late. We ask whether a
-learned policy does better, and whether it helps to let that policy change the fragments themselves as well as their placement. Earlier learned systems make both decisions~\cite{abebe2020morphosys,mehta2023rlshard}, but without an explicit term for the distance between regions. A learned policy should beat the rule that follows traffic. It should also beat a rule that is
-told the same prices as the learner, because otherwise the gain may come from knowing the price
-of moving data rather than from learning.
+learned policy does better, and whether it helps to let that policy change the fragments themselves as well as their placement. Earlier learned systems make both decisions~\cite{abebe2020morphosys,mehta2023rlshard}, but without an explicit term for the distance between regions. A learned policy should beat the rule that follows traffic. It should also beat a rule that is told the same prices, because otherwise the gain may come from knowing them rather than from learning.
 
 We make six contributions.
 \begin{itemize}
 \item We state fragmentation and allocation across distant regions as one decision problem with a single action space, in a simulator and on a six-node CockroachDB cluster.
 \item We show that a Deep Q-Network trained on it loses to a rule that prices movement and involves no learning.
 \item We train a second agent from look-ahead in the simulator. On synthetic
-demand it beats that rule, tuned for each condition, at every speed of drift we
+demand in which neighboring keys have similar users, it beats that rule, tuned for each condition, at every speed of drift we
 tested. Three trainings gave the same outcome.
 \item We measure the value of fragmentation. It lowers the cost when demand
-moves slowly and adds almost nothing when demand moves fast.
+moves slowly and neighboring keys have similar users. A well-chosen fixed number of shards obtains more than half of this gain.
 \item We test both on a workload replayed from Wikipedia's page views. The agent
-trained on synthetic demand fails there. A version trained on earlier weeks of page views as well beats the tuned rule there by a small margin, in the simulator and on CockroachDB.
+trained on synthetic demand fails there. A version also trained on earlier weeks of page views costs 0.3\% less than the tuned rule in the simulator and 2.6\% less on CockroachDB. However, it does not beat a rule that uses the previous day, which costs 2.0\% less in the simulator and about the same on CockroachDB.
 \item We test the limits of that version's lead. It holds under repeated training and an unstable
-network. In the simulator it does not hold under a different mix of reads and transactions, nor
-under a high price of movement at every speed of drift.
+network. In the simulator it is lost under other mixes of
+reads and transactions, and in some conditions under a higher price of movement.
 \end{itemize}
 
-Section~II reviews related work, Section~\ref{sec:method} gives the system model and
-methodology, Section~\ref{sec:evaluation} the implementation and evaluation, and
-Section~\ref{sec:conclusion} the conclusion.
+

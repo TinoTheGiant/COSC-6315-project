@@ -2,7 +2,7 @@
 
     python scripts/make_mcna_lead_figure.py
 
-One dot per condition, with the 95% paired interval over workloads (bootstrap; Student t for eight). Prints every number.
+One dot per condition, with the 95% paired interval over workloads (bootstrap; Student t for eight or 16). Prints every number.
 """
 from pathlib import Path
 
@@ -12,6 +12,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+T = {8: 2.365, 16: 2.131}
 ROOT = Path(__file__).resolve().parent.parent
 REC = ROOT / "results/recorded"
 INK, SOFT, AGENT, RULE, LEVEL = "#191919", "#666666", "#257de0", "#f47230", "#8a8a8a"
@@ -25,8 +26,8 @@ def lead(d: pd.DataFrame, agent: str = "both", cost: str = "cost", key: str = "s
     assert len(rule) == 1, rule
     t = d.pivot_table(index=key, columns="policy", values=cost)
     x = (t[agent] - t[rule[0]]).dropna().to_numpy()
-    if len(x) == 8:      # too few for a percentile bootstrap: Student t
-        half = 2.365 * x.std(ddof=1) / 8 ** 0.5
+    if len(x) in T:      # too few for a percentile bootstrap: Student t
+        half = T[len(x)] * x.std(ddof=1) / len(x) ** 0.5
         lo, hi = x.mean() - half, x.mean() + half
     else:
         m = x[np.random.default_rng(0).integers(0, len(x), (20000, len(x)))].mean(1)
@@ -35,18 +36,21 @@ def lead(d: pd.DataFrame, agent: str = "both", cost: str = "cost", key: str = "s
 
 
 w = pd.read_csv(REC / "weight-test.csv")
+f = pd.read_csv(REC / "weight-fresh.csv")
 w = w[w.policy.isin(["both"]) | w.policy.str.startswith("aware")]
 NAMES = {"0.5": "volatility 0.5", "1": "volatility 1", "2": "volatility 2", "4": "volatility 4", "pv": "page views"}
-price = [(f"$w$ = {p}, {NAMES[v]}", lead(w[(w.weight == p) & (w.workload == v)]))
+price = [(f"$w$ = {p}, {NAMES[v]}", lead(f[(f.weight == p) & (f.policy != "both-told")], key=["set", "seed"]) if v == "pv"
+          else lead(w[(w.weight == p) & (w.workload == v)]))
          for p in (0.1, 0.6, 1.0) for v in NAMES]
-m = pd.read_csv(REC / "transaction-mix.csv")
-mix = [(f"{int(100 * r)}% reads, {int(100 * t)}% trans.", lead(m[(m.reads == r) & (m.transactions == t)]))
+m = pd.read_csv(REC / "transaction-mix-fresh.csv")
+mix = [(f"{int(100 * r)}% reads, {int(100 * t)}% trans.", lead(m[(m.reads == r) & (m.transactions == t)], key=["set", "seed"]))
        for r, t in ((0.99, 0.05), (0.5, 0.2), (0.8, 0.5), (0.5, 0.5))]
 c = "cost_w030"
 rows = lambda f: pd.read_csv(REC / f"{f}.csv")
-pv, co, un, rp = rows("cluster-pageviews"), rows("cluster-combined"), rows("cluster-unstable"), rows("cluster-repeats")
+dl, pv, co, un, rp = rows("cluster-daily"), rows("cluster-pageviews"), rows("cluster-combined"), rows("cluster-unstable"), rows("cluster-repeats")
 cluster = [("page views, first 8", lead(pv[pv.title.isin(["both-wait", "aware8s-wait"])], cost=c)),
            ("page views, 8 new", lead(co[co.trace.notna()], cost=c)),
+           ("page views, 16, fresh", lead(dl[dl.policy != "daily"], cost=c, key=["set", "episode"])),
            ("page views, first 8 again", lead(rp[rp.f0 == "pv"], cost=c, key="f1")),
            ("page views, 2nd training", lead(rp[rp.f0 == "pv"], "repeat2", c, "f1")),
            ("page views, 3rd training", lead(rp[rp.f0 == "pv"], "repeat3", c, "f1")),

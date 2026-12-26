@@ -1,15 +1,15 @@
 The latency of a geo-distributed database depends on data placement. When demand moves and the
 data does not, reads and writes cross oceans, so the database must keep deciding where to cut
-its data into shards and which region should hold each. However, the learned systems we found that make both decisions have no explicit distance term, and a gain over an
-uninformed rule may come from knowing movement costs rather than from learning. We ask whether
-a policy that learns both decisions with the distance between regions in its cost can beat a simple rule
-given the same prices and tuned for each condition. We test both in a simulator and on a
+its data into shards and which region should hold each. However, the learned systems we found that
+make both decisions have no explicit distance term, and a gain over an uninformed rule may come
+from knowing movement costs rather than from learning. We ask whether a policy that learns both
+decisions with this distance in its cost can beat a simple rule given the same prices and tuned for each
+condition. We compare one objective cost of latency, data movement and load imbalance, in a simulator and on a
 six-node CockroachDB cluster with injected latency, on synthetic demand and replayed Wikipedia
 page views. A Deep Q-Network loses to the rule. An agent trained by look-ahead on synthetic
-demand beats it by 3 to 9 percent in the simulator but fails on page views. A second agent,
-also trained on earlier page views, beats the rule there by 0.8 percent over 75 test periods
-in the simulator and 3.6 percent over 16 of them on CockroachDB. However, in the simulator it
-only ties the rule on fast synthetic demand and loses its lead under other mixes of reads and
-transactions. Splitting shards pays when demand moves slowly and adds almost nothing when it
-moves fast. These findings suggest comparing a learned policy with a tuned rule, and training
-it on demand like that it will serve.
+demand costs 3 to 9 percent less than the rule in the simulator but more on page views. A second
+agent, also trained on earlier page views, costs 0.3 percent less there. A rule that also uses the previous day costs 2.0 percent less than this agent in the
+simulator and about the same on CockroachDB. Splitting shards pays when demand moves slowly and
+neighboring keys have similar users, but a well-chosen fixed number of shards does nearly as well.
+These findings suggest comparing a learned policy with a tuned rule that can also use any
+regular period in demand.

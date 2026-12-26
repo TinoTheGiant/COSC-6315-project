@@ -1949,3 +1949,20 @@ six shards and splits; the agent leads by 0.022 [0.011, 0.034] and 0.007 [0.000,
 [-0.005, 0.012], each country its own curve -0.006 [-0.012, 0.001], irregular days +0.010 [0.005, 0.016]. New rule minus
 agent: -0.023 [-0.031, -0.014], -0.023 [-0.030, -0.016], -0.027 [-0.034, -0.020]. The agent's small lead therefore depends
 on the shared rhythm; the new rule's does not, even on irregular days.
+
+**The other page-view results with fresh transactions, done** (`pageviews-fresh.csv`, 75 periods and eight draws;
+`weight-fresh.csv` and `transaction-mix-fresh.csv`, 75 periods and two draws). Mean costs: previous-day rule 1.166, retrained agent
+1.190, its repeat trainings 1.190 and 1.190, last-window rule 1.194, agent with splits blocked 1.244, rule without splits 1.278,
+follow 1.335, agent before retraining 1.373 (1.347 with splits blocked), Lion-style 1.608, static 1.643.
+
+- Both repeat trainings: 0.004 [0.001, 0.006] and 0.003 [0.001, 0.006] below the last-window rule, 0.024 and 0.025 above the new one.
+- Agent before retraining minus follow: +0.038 [0.031, 0.045].
+- Price, agent minus rule: -0.019 [-0.023, -0.014] at 0.1, +0.009 [0.005, 0.014] at 0.6, +0.007 [0.001, 0.012] at 1.0. The last two were
+  level with the earlier transactions. Told the true price instead of 0.30 the agent costs 0.019 less, 0.015 more and 0.019 more.
+- Mix (reads / transactions), agent minus rule: 99/5 +0.030 [0.027, 0.034], 50/20 +0.014 [0.009, 0.019],
+  80/50 -0.003 [-0.012, 0.007], 50/50 +0.031 [0.021, 0.042]. Below follow in all four, by 0.127 to 0.274.
+- Lease moves: 167 per episode for the agent, 158 for the last-window rule, 152 for the new rule. Charging each with the measured
+  4.4 ms (not planned beforehand) leaves the agent level with the last-window rule (-0.0015 [-0.0042, 0.0012]) and the new
+  rule 0.027 [0.025, 0.030] below the agent.
+
+The paper's two versions now report these numbers. `scripts/paper_intervals.py` prints the intervals.

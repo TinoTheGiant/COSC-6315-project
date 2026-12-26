@@ -61,7 +61,7 @@ representative values for six public cloud regions, between 20 and 225\,ms, and 
 \subsection{The workloads}\label{sec:workloads}
 
 \textbf{Synthetic.} Each cell has an angle on a circle, as do the regions, and
-most of its traffic comes from the regions near that angle. The whole field
+most of its traffic comes from the regions near that angle. Neighboring cells have similar angles, because the angles follow a random walk along the keyspace. This matters for splitting, so Section~\ref{sec:evaluation} also shuffles them. The whole field
 rotates, and random spikes multiply the traffic of one region. Cell popularity
 follows a Zipf distribution. One parameter, the \emph{volatility}, scales the
 rotation and the spikes together. At volatility 1 the field turns once in 96
@@ -76,8 +76,8 @@ population. At the scale of days the demand hardly moves: the busiest region
 changes for 1.4\% of the cells from one day to the next. We therefore use
 windows of one hour and spread each country's views over its local day with the
 average rhythm of five language editions that are each read almost entirely
-from one country. Which pages are read, from which country and on which day is therefore recorded, whereas the
-daily rhythm that every country shares is an assumption. Two features of the data may favor any policy that places by region: the order by language edition puts pages with similar readers next to each other, and small counts are withheld or carry noise for privacy~\cite{adeleye2023wikipedia}.
+from one country. This workload is therefore semi-synthetic. Which pages are read, from which country and on which day is recorded, whereas the
+daily rhythm that every country shares and the transactions are generated. Two features of the data may favor any policy that places by region: the order by language edition puts pages with similar readers next to each other, and small counts are withheld or carry noise for privacy~\cite{adeleye2023wikipedia}.
 
 In both workloads 20\% of the requests are transactions over three nearby cells
 and 80\% of the operations are reads.
@@ -96,7 +96,7 @@ c = \frac{\ell}{100} + w\,\frac{g}{2000} + 0.10\,b ,
 \label{eq:objective}
 \end{equation}
 where $\ell$ is the mean latency in milliseconds, $g$ the data moved in
-gigabytes, $b$ the load imbalance between regions, and $w=0.30$ the price of
+gigabytes, $b$ the load imbalance (the standard deviation of the operations served per region over their mean), and $w=0.30$ the price of
 movement unless stated.
 
 \subsection{Baselines}
@@ -116,12 +116,14 @@ windows with splits at volatility 0.5, and 32, 2 and 0.25 windows without splits
 at volatilities 1, 2 and 4. For page views it is 8 windows with splits. Tuning matters, because across all the conditions in this paper the chosen horizon ranges from a quarter of a window to 64 windows. At $h=0.25$ it moves almost no data and mostly
 changes which replica is the primary.
 
+The rule sees only the last window, whereas the look-ahead agents also see demand up to 16 windows back. For page views we therefore add a \textbf{previous-day rule}. It scores every move on the next four hours as they were one day earlier, and is told that demand repeats daily. On the tuning periods a horizon of 16 windows with splits was the best of 42 settings.
+
 \subsection{The agents}\label{sec:learned}
 
 \textbf{Deep Q-Network.} The first learner is a Deep Q-Network~\cite{mnih2015dqn}
 in the Stable-Baselines3 implementation~\cite{raffin2021sb3}, with two layers of
 256 units, three-step returns, and inapplicable actions
-masked~\cite{huang2022masking}. It reads the whole state as one vector and is
+masked in the choice of actions, in exploration and in the learning target. Masking was studied for policy gradient methods~\cite{huang2022masking}, and we apply it to value learning. It reads the whole state as one vector and is
 trained for $10^6$ steps at volatility 4. We trained four agents.
 
 \begin{algorithm}[t]
