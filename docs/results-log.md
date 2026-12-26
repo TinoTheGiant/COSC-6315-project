@@ -1902,3 +1902,16 @@ wins or ties there, the 3.6% leaves the abstract. Failed jobs are rerun, never d
 **Tuning (step 1), chosen before any test run.** Mean cost over the 16 tuning periods and two
 draws: `daily16sx4` 1.2053 is the best of 42 settings of the new rule (next 1.2079), `aware8s` 1.2387 the
 best of 7 of the last-window rule, as in the paper. The cluster's `daily` policy is `daily16sx4`.
+
+**Addition to the plan (after step 1's result, before these runs).** The other page-view results in the
+paper used the old transactions too, so they are rerun with fresh ones: the remaining policies of
+the page-view table and the two repeat trainings on all 75 periods with the same eight draws; the
+three other prices and the four other mixes on all 75 periods with draws 101/111/121 and 102/112/122,
+with the rule settings already chosen for each price and mix. The paper reports these instead.
+
+**Step 6, CockroachDB, done.** 16 jobs, 48 episodes, none failed (`results/recorded/cluster-daily.csv`).
+Mean cost: `both` 1.314, `daily` 1.316, `aware8s` 1.349. Agent minus last-window rule -0.035
+[-0.056, -0.014], 13 of 16; new rule minus agent +0.002 [-0.018, 0.023], agent lower on 11 of 16;
+new rule minus last-window rule -0.033 [-0.045, -0.021], 15 of 16. In the simulator the same episodes
+give -0.008 [-0.027, 0.010], -0.019 [-0.036, -0.001] and -0.027 [-0.036, -0.019]. As decided beforehand, a tie means
+that the database lead leaves the abstract unless the tie is stated with it.
