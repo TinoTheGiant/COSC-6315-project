@@ -50,6 +50,8 @@ LOOKAHEAD_WEIGHTS = {"lookahead": RESULTS / "recorded" / "lookahead-v4.npz",
 #: The cost-aware rule at the horizon chosen on validation seeds for volatility
 #: 4, for volatility 1 and for the recorded page views (docs/results-log.md).
 AWARE_HORIZON = {"aware": 0.25, "aware32": 32, "aware8s": 8}   # s: may split
+#: The rule that scores moves on the next hours as they were a day earlier: (horizon, hours).
+DAILY = {"daily": (8, 4)}
 #: The four published DQN learner seeds, so one job can run them all.
 PUBLISHED_AGENTS = {f"dqn{i}": f"archive/{run}/*/best_model.zip" for i, run in
                     enumerate((43674067630, 44223156822, 44223258603, 44223466130), 1)}
@@ -91,6 +93,10 @@ def chooser(name: str, env: ClusterFragAllocEnv, model_path: str | None, seed: i
         aware = CostAwarePolicy(space, horizon=AWARE_HORIZON[name],
                                 allow_split=name.endswith("s"))
         return lambda obs: aware.act(simulator_view(env))
+    if name in DAILY:
+        h, ahead = DAILY[name]
+        daily = CostAwarePolicy(space, horizon=h, allow_split=True, ahead=ahead)
+        return lambda obs: daily.act(simulator_view(env))
     if name.removesuffix("-nosplit") in LOOKAHEAD_WEIGHTS:
         from fragalloc.agent.lookahead import LookaheadPolicy
         ahead = LookaheadPolicy.load(LOOKAHEAD_WEIGHTS[name.removesuffix("-nosplit")],
@@ -113,7 +119,7 @@ def chooser(name: str, env: ClusterFragAllocEnv, model_path: str | None, seed: i
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--policy", choices=("static", "random", "follow", "lion", "crdb", *AWARE_HORIZON,
+    ap.add_argument("--policy", choices=("static", "random", "follow", "lion", "crdb", *AWARE_HORIZON, *DAILY,
                                          "adaptive-nosplit", "both-nosplit", "combined-nosplit",
                                          *LOOKAHEAD_WEIGHTS, *PUBLISHED_AGENTS, "agent"),
                     default="static")
@@ -128,6 +134,8 @@ def main() -> int:
     ap.add_argument("--volatility", type=float, default=None)
     ap.add_argument("--trace", default="",
                     help="recorded demand to replay (src/fragalloc/trace.py); the seed picks the episode")
+    ap.add_argument("--txn-seed", type=int, default=0,
+                    help="draw the recorded workload's transactions from this seed and the episode")
     ap.add_argument("--refusal-wait", type=int, default=0,
                     help="windows for which a refused action is not tried again (0: no memory)")
     ap.add_argument("--wake-tries", type=int, default=0,
@@ -147,7 +155,8 @@ def main() -> int:
         cfg = cfg.evolve(workload=replace(cfg.workload, volatility=args.volatility))
 
     if args.trace:
-        cfg = cfg.evolve(workload=replace(cfg.workload, trace=args.trace))
+        cfg = cfg.evolve(workload=replace(cfg.workload, trace=args.trace,
+                                          txn_seed=args.txn_seed))
 
     sql = PsycopgSql.connect(port=args.port)
     stores = resolve_stores(sql, cfg.topology.region_names)
@@ -214,7 +223,7 @@ def main() -> int:
     summary = {
         "policy": args.policy, "refusal_wait": args.refusal_wait,
         "wake_tries": args.wake_tries,
-        "trace": Path(args.trace).stem,
+        "trace": Path(args.trace).stem, "txn_seed": args.txn_seed,
         "volatility": cfg.workload.volatility, "seed": args.seed, "steps": len(rows),
         "mean_latency_ms": statistics.fmean(r["mean_ms"] for r in rows),
         "gb_moved_total": sum(r["gb_moved"] for r in rows),

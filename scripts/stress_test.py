@@ -40,8 +40,10 @@ from fragalloc.policies import CostAwarePolicy, PricedFollowPolicy  # noqa: E402
 from fragalloc.simulator import ClusterSimulator, SlowCopySimulator  # noqa: E402
 
 
-#: Workload fields set for a whole run (--read-fraction, --txn-fraction).
+#: Workload fields set for a whole run (--read-fraction, --txn-fraction, --txn-seed, --shuffle-angles).
 MIX: dict[str, float] = {}
+#: Shards at the start (--shards).
+SHARDS: list[int] = []
 
 
 def build(scenario: str, volatility: float, weight: float):
@@ -57,6 +59,8 @@ def build(scenario: str, volatility: float, weight: float):
         copies = int(scenario[4:])
     elif scenario not in ("base", "gateway"):
         raise SystemExit(f"unknown scenario {scenario}")
+    if SHARDS:
+        cfg = cfg.evolve(catalog=replace(cfg.catalog, initial_fragments=SHARDS[0]))
     cfg = cfg.evolve(
         workload=replace(cfg.workload, volatility=volatility, trace=trace, **MIX),
         cost=replace(cfg.cost, read_consistency="primary_only",
@@ -86,6 +90,11 @@ def register(policy: str, cfg) -> str:
             h, split = float(policy[5:].rstrip("s")), policy.endswith("s")
             R.POLICY_FACTORIES[policy] = lambda space, seed: CostAwarePolicy(
                 space, horizon=h, allow_split=split)
+        if policy.startswith("daily") and policy not in R.POLICY_FACTORIES:
+            # daily<h>[s]x<k>: scores moves on the next k windows as they were a day earlier
+            hd, k = policy[5:].split("x")
+            R.POLICY_FACTORIES[policy] = lambda space, seed: CostAwarePolicy(
+                space, horizon=float(hd.rstrip("s")), allow_split=hd.endswith("s"), ahead=int(k))
         if policy.startswith("priced") and policy not in R.POLICY_FACTORIES:
             hp = float(policy[6:])
             R.POLICY_FACTORIES[policy] = lambda space, seed: PricedFollowPolicy(space, horizon=hp)
@@ -143,11 +152,18 @@ def main() -> None:
     ap.add_argument("--w-migration", type=float, default=0.30)
     ap.add_argument("--read-fraction", type=float, help="reads among single-key operations (0.8)")
     ap.add_argument("--txn-fraction", type=float, help="multi-key transactions among all (0.2)")
+    ap.add_argument("--txn-seed", type=int, help="draw a trace's transactions from this seed and the episode")
+    ap.add_argument("--shuffle-angles", action="store_true", default=None,
+                    help="synthetic demand whose neighboring cells are unrelated")
+    ap.add_argument("--shards", type=int, help="equal shards at the start (6)")
     ap.add_argument("--workers", type=int, default=mp.cpu_count())
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
     # Set before the workers start, so they inherit it.
-    MIX.update({k: v for k in ("read_fraction", "txn_fraction") if (v := getattr(a, k)) is not None})
+    MIX.update({k: v for k in ("read_fraction", "txn_fraction", "txn_seed", "shuffle_angles")
+                if (v := getattr(a, k)) is not None})
+    if a.shards:
+        SHARDS.append(a.shards)
     jobs = [(c, p, s, a.volatility, a.w_migration) for c in a.scenarios for p in a.policies
             for s in range(a.seed_start, a.seed_start + a.seeds)]
     with mp.Pool(a.workers) as pool:

@@ -59,7 +59,7 @@ RHYTHM = {"ja": "Asia/Tokyo", "it": "Europe/Rome", "sv": "Europe/Stockholm", "fi
 
 
 def daily_rhythm(folder: Path) -> tuple[np.ndarray, list[str]]:
-    """Share of a day's views in each local hour, averaged over the editions present."""
+    """Share of a day's views in each local hour, one row for each edition present."""
     curves, used = [], []
     for name, zone in RHYTHM.items():
         path = folder / f"{name}.json"
@@ -71,7 +71,38 @@ def daily_rhythm(folder: Path) -> tuple[np.ndarray, list[str]]:
             views[at.astimezone(ZoneInfo(zone)).hour] += item["views"]
         curves.append(views / views.sum())
         used.append(name)
-    return np.mean(curves, axis=0), used
+    return np.array(curves), used
+
+
+class Rhythm:
+    """How a country's day is spread over its local hours, in one episode.
+
+    shared     the mean curve for every country (the paper's workload)
+    flat       no daily rhythm
+    editions   each country gets one edition's own curve at random
+    irregular  the mean curve, shifted by up to 3 hours, drawn anew for each country
+               and day, times log-normal noise (sigma 0.3) for each hour
+    """
+
+    def __init__(self, curves: np.ndarray, kind: str, episode: int) -> None:
+        self.curves, self.kind, self.mean = curves, kind, curves.mean(axis=0)
+        self.rng, self.drawn = np.random.default_rng([2612, episode]), {}
+
+    def _draw(self, key):
+        if key not in self.drawn:
+            if self.kind == "editions":
+                self.drawn[key] = self.curves[self.rng.integers(len(self.curves))]
+            else:
+                noisy = np.roll(self.mean, self.rng.integers(-3, 4)) * self.rng.lognormal(0, 0.3, 24)
+                self.drawn[key] = noisy / noisy.sum()
+        return self.drawn[key]
+
+    def __call__(self, code: str, day: int, hour: int) -> float:
+        if self.kind == "shared":
+            return self.mean[hour]
+        if self.kind == "flat":
+            return 1 / 24
+        return self._draw(code if self.kind == "editions" else (code, day))[hour]
 
 
 class Views:
@@ -113,7 +144,7 @@ def cell_views(views: Views, day: dt.date, cuts: np.ndarray):
     return np.bincount(cell * len(codes) + country, n, CELLS * len(codes)).reshape(CELLS, -1), codes
 
 
-def episode(views: Views, start: dt.date, rhythm: np.ndarray | None) -> np.ndarray:
+def episode(views: Views, start: dt.date, rhythm: Rhythm | None) -> np.ndarray:
     pages = np.unique(views.day(start - dt.timedelta(1))[0])
     cuts = pages[np.arange(1, CELLS) * len(pages) // CELLS]
     out = np.zeros((WINDOWS, CELLS, REGIONS), np.float32)
@@ -129,7 +160,8 @@ def episode(views: Views, start: dt.date, rhythm: np.ndarray | None) -> np.ndarr
             v, codes = cell_views(views, now.date(), cuts)
         for j, code in enumerate(codes):
             for region, zone, share in places(str(code)):
-                out[t, :, region] += share * rhythm[now.astimezone(ZoneInfo(zone)).hour] * v[:, j]
+                out[t, :, region] += share * v[:, j] * rhythm(
+                    str(code), t // 24, now.astimezone(ZoneInfo(zone)).hour)
     return out / out.sum(axis=(1, 2), keepdims=True)
 
 
@@ -163,15 +195,18 @@ def main() -> None:
     ap.add_argument("--days", type=Path, required=True)
     ap.add_argument("--hourly", type=Path, required=True)
     ap.add_argument("--sets", nargs="+", default=list(SETS))
+    ap.add_argument("--rhythm", choices=("shared", "flat", "editions", "irregular"), default="shared")
     ap.add_argument("--out", type=Path, default=Path("results/recorded"))
     a = ap.parse_args()
-    rhythm, used = daily_rhythm(a.hourly)
+    curves, used = daily_rhythm(a.hourly)
+    rhythm = curves.mean(axis=0)
     print("rhythm from", used, (24 * rhythm).round(2))
     views = Views(a.days)
     for name in a.sets:
         starts, hourly = SETS[name]
-        demand = np.stack([episode(views, s, rhythm if hourly else None) for s in starts])
-        path = a.out / f"wikipedia-{name}.npz"
+        demand = np.stack([episode(views, s, Rhythm(curves, a.rhythm, i) if hourly else None)
+                           for i, s in enumerate(starts)])
+        path = a.out / f"wikipedia-{name}{'' if a.rhythm == 'shared' else '-' + a.rhythm}.npz"
         np.savez_compressed(path, demand=(CELLS * demand).astype(np.float16),      # shares; replay rescales them
                            
                             starts=np.array([str(s) for s in starts]), rhythm=rhythm, editions=np.array(used))

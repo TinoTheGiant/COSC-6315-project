@@ -40,6 +40,8 @@ class TraceGenerator(WorkloadGenerator):
         self._d = d / d.sum(axis=(1, 2), keepdims=True)
         self.cell_popularity = self._d.mean(axis=0).sum(axis=1)
         self.cell_popularity /= self.cell_popularity.sum()
+        if cfg.txn_seed:
+            rng = np.random.default_rng([cfg.txn_seed, episode])
         self.template_cells, self.template_is_write = self._draw_templates(rng)
 
     def window(self, t: int) -> WorkloadWindow:

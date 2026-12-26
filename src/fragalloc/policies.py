@@ -10,6 +10,7 @@ threshold rebalancing and a Lion-style cost-model rebalancer -- belong in
 from __future__ import annotations
 
 import copy
+from dataclasses import replace
 from typing import Protocol
 
 import numpy as np
@@ -377,26 +378,43 @@ class CostAwarePolicy:
     one half. Multi-window relocations are finished before anything else is
     considered. The rule reads transaction templates through the cost model, as
     the Lion-style planner does; it never sees a future window.
+
+    With ``ahead`` it scores moves on the next ``ahead`` windows as they were
+    ``day`` windows earlier, averaged, instead of on the window just finished. It
+    is told that demand repeats after ``day`` windows. Until that much history
+    exists it uses the last window.
     """
 
     def __init__(self, action_space: ActionSpace, *, horizon: float,
-                 allow_split: bool = False) -> None:
+                 allow_split: bool = False, ahead: int = 0, day: int = 24) -> None:
         if horizon <= 0:
             raise ValueError("horizon must be positive")
+        if not 0 <= ahead <= day:
+            raise ValueError("ahead must lie in [0, day]: later windows are not known yet")
         self.action_space = action_space
         self.horizon = float(horizon)
         self.allow_split = allow_split
+        self.ahead, self.day = ahead, day
         self._queue: list[int] = []
 
     def reset(self) -> None:
         self._queue = []
 
+    def _demand(self, sim: ClusterSimulator):
+        """The window that moves are scored on."""
+        first = sim.window_index + 1 - self.day
+        if not self.ahead or first < 0:
+            return sim.last.window
+        past = [sim.generator.window(first + i) for i in range(self.ahead)]
+        return replace(past[0], **{k: np.mean([getattr(w, k) for w in past], axis=0)
+                                   for k in ("reads", "writes", "txn_counts")})
+
     @staticmethod
-    def _window_cost(sim: ClusterSimulator, catalog) -> float:
+    def _window_cost(sim: ClusterSimulator, catalog, window) -> float:
         from fragalloc.cost import evaluate
         from fragalloc.reward import reward
 
-        cost = evaluate(catalog, sim.last.window, sim.generator, sim.topology, sim.cfg.cost)
+        cost = evaluate(catalog, window, sim.generator, sim.topology, sim.cfg.cost)
         return -reward(sim.cfg, mean_latency_ms=cost.mean_latency_ms, bytes_moved=0.0,
                        load_imbalance=cost.load_imbalance, applied=True, is_noop=False)
 
@@ -431,14 +449,15 @@ class CostAwarePolicy:
         if self._queue:
             return self._queue.pop(0)
         weights, dataset = sim.cfg.reward, sim.cfg.catalog.dataset_bytes
-        base = self._window_cost(sim, sim.catalog)
+        window = self._demand(sim)
+        base = self._window_cost(sim, sim.catalog, window)
         best_net, best_plan = 1e-9, None
         for plan in self._relocations(sim.catalog):
             trial = copy.deepcopy(sim.catalog)
             moved = sum(self.action_space.apply(trial, a, sim.topology.rtt).bytes_moved
                         for a in plan)
             charge = weights.w_migration * moved / (dataset * weights.migration_scale_fraction)
-            net = self.horizon * (base - self._window_cost(sim, trial)) - charge
+            net = self.horizon * (base - self._window_cost(sim, trial, window)) - charge
             if net > best_net:
                 best_net, best_plan = net, plan
         if best_plan is None:

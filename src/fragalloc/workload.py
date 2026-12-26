@@ -106,6 +106,8 @@ class WorkloadGenerator:
         walk = rng.normal(0.0, cfg.cell_angle_walk_sigma, size=k).cumsum()
         sweep = np.linspace(0.0, TWO_PI, k, endpoint=False)
         self.cell_angles = np.mod(walk + sweep, TWO_PI)
+        if cfg.shuffle_angles:      # a spawned stream leaves every other draw as it was
+            self.cell_angles = rng.spawn(1)[0].permutation(self.cell_angles)
 
         # --- cell popularity: Zipf weights assigned to a random permutation of
         # cells, so hot cells are scattered through the keyspace rather than

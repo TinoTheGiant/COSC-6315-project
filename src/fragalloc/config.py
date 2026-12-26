@@ -94,6 +94,12 @@ class WorkloadConfig:
     stochastic_counts: bool = False
     #: Path of a recorded workload (``fragalloc.trace``). Empty: the drift model above.
     trace: str = ""
+    #: Draws a recorded workload's transactions from their own seed, together with
+    #: the episode. 0: from the episode's seed alone, so that episode n of every
+    #: trace file, training included, gets nearly the same transactions.
+    txn_seed: int = 0
+    #: Shuffles the synthetic cells' angles, so neighbors no longer share demand.
+    shuffle_angles: bool = False
 
 
 @dataclass(frozen=True)

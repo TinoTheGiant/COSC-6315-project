@@ -1854,3 +1854,47 @@ The wider grid also found a better rule at volatility 0.5: 64 windows with split
 - Fig. 2 and the unstable-network table left the paper to make room; the numbers are in the text and in Fig. 2 (was 3).
 
 **Refused moves and the retrained agent at volatility 4 (CockroachDB, seeds 9000 to 9007, fortification off).** Agent 1.583, rule 1.643: -0.060 [-0.100, -0.020], 7 of 8, nothing refused. With default settings the gap on the same workloads was -0.170. The paired reduction is 0.110 [-0.001, 0.221], so refusals may explain part of the gap but this is not certain. The agent stays ahead without them. File `cluster-retrained-fortification-off.csv`.
+
+## Plan for the council's findings (26 December 2026, written before the runs)
+
+A review of the eight-page draft reran parts of the simulator work and found that some
+claims depend on things the paper does not say. Its numbers are not project results. This
+plan redoes them here. The page-view periods and the review's answers are already known,
+so these are corrections with fresh transactions, not blind tests. No agent is retrained.
+
+**What the code confirms.** `TraceGenerator` draws the transactions from the episode
+number, so episode n of the training, tuning and test files gets nearly the same ones.
+The cluster replayed the 16 periods as episodes 0 to 7 of two smaller files and the simulator
+as episodes 0, 4, ..., 28 of the full ones, so the two ran different transactions. New option
+`txn_seed`: the transactions come from that seed and the episode. 0 keeps the old behavior.
+
+1. **Page views, a rule that uses the previous day** (`daily<h>sx<k>`): the cost-aware rule,
+   scoring moves on the next k hours as they were 24 hours earlier, averaged; the last window
+   until a day of history exists. It is told the period is one day. Tuning: 16 tuning periods,
+   transaction seeds 1 and 2; horizon 4, 8, 16, 32, 64 with splits and 8, 16 without; k in
+   1, 2, 4, 8, 12, 24. The last-window rule is tuned on the same grid and draws. Lowest mean
+   cost wins. Test: all 75 periods, eight draws each (seeds 101-108 for hours-test, 111-118 for
+   hours-test2, 121-128 for hours-2023), `lookahead-both` against both rules and follow
+   traffic. Unit of analysis: the period, averaged over its draws. t intervals.
+2. **Same transactions as the cluster**: the two cluster files with `txn_seed` 0.
+3. **Fixed shards**: 8, 10, 12 and 16 equal shards at the start with splits blocked, against
+   6 with splits. Agents and the rule (its horizon retuned for each number). The number is also
+   chosen on tuning data, so that "a well-chosen number" has a meaning. Tuning seeds
+   1000-1015 and the tuning periods; test on seeds 9400-9431 (new) and the 75 periods with
+   transaction draws 101, 111 and 121.
+4. **Shuffled angles** (`shuffle_angles`): the same angles in random order over the cells,
+   volatilities 0.5, 1, 2, 4, seeds 9400-9431, agent and rule with and without splits, rule
+   horizon retuned on 1000-1015 with shuffled angles. The agent is not retrained.
+5. **Other daily rhythms** (the views are recorded, their hours are not): the hours-test periods
+   rebuilt with (a) a flat day, (b) each country given one of the five editions' own curves at
+   random, (c) irregular days: each country's curve shifted by up to 3 hours, drawn anew for each
+   day, and multiplied by log-normal noise (sigma 0.3) each hour. Settings of both rules
+   stay as chosen in 1. Transaction draws 131 and 132.
+6. **CockroachDB**: `both-wait`, `aware8s-wait` and `daily-wait` in one job per period, the 16 periods,
+   `txn_seed` 201 (hours-test8) and 211 (hours-test2-8), default lease settings, order of the
+   three rotated between jobs. The simulator runs the same 16 episodes. If tuning in 1 chooses
+   another setting for either rule, the cluster uses that one.
+
+**What the paper will say.** New rule below the agent: the abstract says so. Interval across
+zero: "does as well as". Agent below: the claim stands. The same on CockroachDB; if the new rule
+wins or ties there, the 3.6% leaves the abstract. Failed jobs are rerun, never dropped.
