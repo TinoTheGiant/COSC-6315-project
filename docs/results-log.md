@@ -1915,3 +1915,37 @@ Mean cost: `both` 1.314, `daily` 1.316, `aware8s` 1.349. Agent minus last-window
 new rule minus last-window rule -0.033 [-0.045, -0.021], 15 of 16. In the simulator the same episodes
 give -0.008 [-0.027, 0.010], -0.019 [-0.036, -0.001] and -0.027 [-0.036, -0.019]. As decided beforehand, a tie means
 that the database lead leaves the abstract unless the tie is stated with it.
+
+**Step 4, shuffled angles, done** (`controls-shuffled.csv`). Agent `lookahead-adaptive`, 32 workloads.
+
+| Volatility | Agent | Splits blocked | Rule (tuned) | Agent minus blocked | Agent minus rule |
+|---|---|---|---|---|---|
+| 0.5 | 1.483 | 1.448 | 1.451 (`aware128s`) | +0.035 [0.020, 0.050] | +0.032 [0.011, 0.054] |
+| 1 | 1.521 | 1.490 | 1.524 (`aware16`) | +0.031 [0.020, 0.042] | -0.004 [-0.022, 0.015] |
+| 2 | 1.576 | 1.562 | 1.565 (`aware1`) | +0.014 [-0.004, 0.031] | +0.012 [-0.007, 0.030] |
+| 4 | 1.555 | 1.549 | 1.551 (`aware0.25`) | +0.006 [-0.001, 0.013] | +0.004 [-0.016, 0.024] |
+
+So both the gain from splitting and the agent's lead over the rule need neighboring cells with
+similar users. The agent was not retrained on shuffled cells. With splits blocked it is level with the
+rule at 0.5, 2 and 4 and 0.035 [0.019, 0.050] ahead at 1. The paper has to say this.
+
+**Step 3, fixed shards, done** (`controls-shards.csv`). Agent, cost with splits against N fixed shards:
+
+| Workload | Splits | 6 | 8 | 10 | 12 | 16 | N chosen on tuning | Splits minus chosen N |
+|---|---|---|---|---|---|---|---|---|
+| 0.5 | 1.152 | 1.217 | 1.178 | 1.151 | 1.156 | 1.171 | 16 | -0.019 [-0.032, -0.006] |
+| 1 | 1.211 | 1.270 | 1.236 | 1.218 | 1.230 | 1.283 | 8 | -0.025 [-0.047, -0.004] |
+| 2 | 1.355 | 1.385 | 1.360 | 1.355 | 1.370 | 1.437 | 8 | -0.005 [-0.030, 0.020] |
+| 4 | 1.384 | 1.389 | 1.404 | 1.426 | 1.480 | 1.584 | 8 | -0.020 [-0.046, 0.006] |
+| page views (75, one draw) | 1.188 | 1.245 | 1.266 | 1.204 | 1.214 | 1.269 | 10 | -0.016 [-0.024, -0.009] |
+
+Ten fixed shards are level with splitting at 0.5, 1 and 2 and cost more at 4 (0.043) and on page views (0.016).
+So most of the gain over six shards comes from having more of them, and splitting mainly saves choosing the number.
+The rule also gains from eight fixed shards: 1.308, 1.412 and 1.461 at volatilities 1, 2 and 4. The agent still leads it, by
+0.097 [0.072, 0.123], 0.057 [0.029, 0.085] and 0.078 [0.049, 0.106]. At 0.5 and on page views the rule does best with
+six shards and splits; the agent leads by 0.022 [0.011, 0.034] and 0.007 [0.000, 0.013].
+
+**Step 5, other rhythms, done** (`rhythms.csv`, 32 periods, two draws). Agent minus last-window rule: flat day +0.003
+[-0.005, 0.012], each country its own curve -0.006 [-0.012, 0.001], irregular days +0.010 [0.005, 0.016]. New rule minus
+agent: -0.023 [-0.031, -0.014], -0.023 [-0.030, -0.016], -0.027 [-0.034, -0.020]. The agent's small lead therefore depends
+on the shared rhythm; the new rule's does not, even on irregular days.
